@@ -498,14 +498,39 @@ const PLATFORMS = ['youtube', 'facebook', 'instagram', 'tiktok'];
 let videoCache = [];
 const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
+let scanTimer;
 async function loadVideos() {
-  try { videoCache = await api('/api/videos'); } catch { return; }
+  let data;
+  try { data = await api('/api/videos'); } catch { return; }
+  videoCache = data.videos;
+  renderScanStatus(data.scan);
+  clearTimeout(scanTimer);
+  if (data.scan?.running) scanTimer = setTimeout(loadVideos, 2500);
   const per = Object.fromEntries(PLATFORMS.map((p) => [p, videoCache.filter((v) => v.platforms[p]).length]));
   $('videosSummary').textContent = videoCache.length
     ? `${videoCache.length} videos · ${PLATFORMS.filter((p) => per[p]).map((p) => `${per[p]} on ${CHANNELS[p].label}`).join(' · ')}`
     : '';
   renderVideos();
 }
+
+function renderScanStatus(s) {
+  const btn = $('scanBtn');
+  btn.disabled = !!s?.running;
+  btn.textContent = s?.running ? 'Scanning…' : s ? 'Scan again' : 'Scan my channels';
+  if (!s) return;
+  if (s.running) { $('scanStatus').textContent = 'Reading your past posts on each platform… this can take a minute.'; return; }
+  const found = Object.entries(s.platforms || {}).map(([p, r]) => r.error
+    ? `<span class="err">${CHANNELS[p].label}: ${esc(r.error)}</span>`
+    : `${r.found} on ${CHANNELS[p].label}`).join(' · ');
+  $('scanStatus').innerHTML = `Last scan ${fmtTime(s.finishedAt)}: ${found || 'no connected channels'}. `
+    + `${s.matched || 0} videos matched across platforms. Review rows tagged <b>found by scan</b>; fix any mistakes with Mark posted / Not posted.`
+    + (s.error ? ` <span class="err">${esc(s.error)}</span>` : '');
+}
+
+$('scanBtn').addEventListener('click', async () => {
+  try { await api('/api/videos/scan', { method: 'POST' }); setTimeout(loadVideos, 600); renderScanStatus({ running: true }); }
+  catch (err) { toast(err.message, true); }
+});
 
 function renderVideos() {
   const q = $('videoSearch').value.trim().toLowerCase();
@@ -514,6 +539,7 @@ function renderVideos() {
     if (q && !`${v.title} ${v.caption} ${v.fileName}`.toLowerCase().includes(q)) return false;
     if (kind === 'missing' && v.platforms[val]) return false;
     if (kind === 'from' && v.source?.type !== val) return false;
+    if (kind === 'origin' && !Object.values(v.platforms).some((p) => p.origin === val)) return false;
     return true;
   });
   if (!videoCache.length) {
@@ -529,14 +555,47 @@ function renderVideos() {
     const cells = PLATFORMS.map((p) => {
       const d = v.platforms[p];
       const lbl = `<span class="lbl">${badge(p, 'sm')}</span>`;
-      if (!d) return `<div class="vcell">${lbl}<span class="no mono">Not posted</span></div>`;
-      return `<div class="vcell">${lbl}<span class="yes">${fmtDate(d.at)}</span>
-        <span class="mono">${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">view ↗</a>` : 'posted ✓'}${d.times > 1 ? ` · ${d.times}×` : ''}</span></div>`;
+      const ids = `data-key="${esc(v.key)}" data-ch="${p}"`;
+      if (!d) return `<div class="vcell" ${ids}>${lbl}<span class="no mono">Not posted</span>
+        <button class="link" data-vact="mark">Mark posted</button></div>`;
+      const isSource = v.source?.type === p;
+      const tag = d.origin === 'scan' && !isSource ? '<span class="tag scan">found by scan</span>' : d.origin === 'manual' ? '<span class="tag">marked by you</span>' : '';
+      return `<div class="vcell" ${ids}>${lbl}<span class="yes">${fmtDate(d.at)}</span>
+        <span class="mono">${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">view ↗</a>` : 'posted ✓'}${d.times > 1 ? ` · ${d.times}×` : ''}</span>
+        ${tag}<button class="link" data-vact="unmark">Not posted</button></div>`;
     }).join('');
     return `<div class="vrow"><div class="vmain"><div class="vtitle">${esc(name)}</div><div class="vsub mono">${origin}</div></div>${cells}</div>`;
   }).join('');
   $('videoTable').innerHTML = head + (body || '<p class="empty">No videos match.</p>');
 }
+$('videoTable').addEventListener('click', async (e) => {
+  const act = e.target.dataset.vact;
+  if (!act) return;
+  const cell = e.target.closest('.vcell');
+  const { key, ch } = cell.dataset;
+  try {
+    if (act === 'mark') {
+      const today = new Date().toISOString().slice(0, 10);
+      cell.innerHTML = `<span class="lbl">${badge(ch, 'sm')}</span><div class="vedit">
+        <input type="date" value="${today}" max="${today}" aria-label="Date posted" />
+        <input type="url" placeholder="Link (optional)" aria-label="Link to the post" />
+        <div class="row"><button class="small" data-vact="save">Save</button><button class="small" data-vact="cancel">Cancel</button></div></div>`;
+      cell.querySelector('input[type=url]').focus();
+    } else if (act === 'save') {
+      const [dateIn, urlIn] = cell.querySelectorAll('input');
+      await api('/api/videos/mark', { method: 'POST', body: JSON.stringify({ key, channel: ch, at: dateIn.value ? dateIn.value + 'T12:00:00' : null, url: urlIn.value.trim() || null }) });
+      toast(`Marked as posted on ${CHANNELS[ch].label}. Workflows won't post it there.`);
+      loadVideos();
+    } else if (act === 'cancel') {
+      renderVideos();
+    } else if (act === 'unmark') {
+      if (!confirm(`Mark this video as NOT posted on ${CHANNELS[ch].label}? Crosspost will forget that post, and workflows may post the video there again.`)) return;
+      await api('/api/videos/unmark', { method: 'POST', body: JSON.stringify({ key, channel: ch }) });
+      loadVideos();
+    }
+  } catch (err) { toast(err.message, true); }
+});
+
 $('videoSearch').addEventListener('input', renderVideos);
 $('videoFilter').addEventListener('change', renderVideos);
 

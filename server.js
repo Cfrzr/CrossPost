@@ -14,6 +14,7 @@ const auth = require('./lib/auth');
 const { explain } = require('./lib/explain');
 const ledger = require('./lib/ledger');
 const workflows = require('./lib/workflows');
+const scanner = require('./lib/scan');
 
 const PORT = process.env.PORT || 3000;
 const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
@@ -284,7 +285,28 @@ app.delete('/api/users/:id', adminOnly, (req, res) => {
 });
 
 // ---------------- Videos (where each video has been posted) ----------------
-app.get('/api/videos', (req, res) => res.json(ledger.videosFor(req.user.id)));
+app.get('/api/videos', (req, res) => res.json({ videos: ledger.videosFor(req.user.id), scan: scanner.statusFor(req.user.id) }));
+
+app.post('/api/videos/scan', (req, res) => {
+  scanner.scan(req.user.id); // runs in the background; the page polls /api/videos
+  res.json({ ok: true });
+});
+
+const PLATFORM_IDS = ['youtube', 'facebook', 'instagram', 'tiktok'];
+app.post('/api/videos/mark', (req, res) => {
+  const { key, channel, at, url } = req.body || {};
+  if (!PLATFORM_IDS.includes(channel)) return res.status(400).json({ error: 'Unknown platform' });
+  if (url && !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'The link must start with http:// or https://' });
+  try { ledger.markManual(req.user.id, key, channel, { at, url }); res.json({ ok: true }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.post('/api/videos/unmark', (req, res) => {
+  const { key, channel } = req.body || {};
+  if (!PLATFORM_IDS.includes(channel)) return res.status(400).json({ error: 'Unknown platform' });
+  ledger.unmark(req.user.id, key, channel);
+  res.json({ ok: true });
+});
 
 // ---------------- Workflows ----------------
 const ownWorkflow = (req) => (state.workflows || []).find((w) => w.id === req.params.id && w.userId === req.user.id);

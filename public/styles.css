@@ -73,6 +73,15 @@ body { background: var(--paper); color: var(--ink); font: 400 15px/24px var(--f-
 .vcell .no { color: var(--ink-soft); }
 .vcell .lbl { display: none; }
 .vcell a, .vsub a { color: var(--ink); }
+.vcell .tag { font: 400 13px/16px var(--f-mono); color: var(--ink-soft); }
+.vcell .tag.scan { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 18%, var(--paper)); padding: 0 4px; border-radius: 4px; justify-self: start; }
+.vcell button.link { font-size: 13px; line-height: 16px; color: var(--ink-soft); justify-self: start; }
+.vedit { display: grid; gap: 4px; }
+.vedit input { padding: 4px var(--s1); font-size: 13px; }
+.vedit .row { display: flex; gap: 4px; }
+.scan-bar { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s3); padding: var(--s2); background: var(--wash); border-left: 2px solid var(--dominant); }
+.scan-bar .mono { flex: 1; }
+.scan-bar .err { color: var(--fail); }
 
 /* ---------- Layout ---------- */
 .layout { max-width: 1280px; margin: 0 auto; padding: var(--s6) calc(var(--s4) + var(--safe-r)) calc(var(--s12) + var(--safe-b)) calc(var(--s4) + var(--safe-l)); display: grid; grid-template-columns: 3fr 2fr; gap: var(--s8); align-items: start; }
@@ -237,7 +246,8 @@ details.options summary { cursor: pointer; font-weight: 600; }
   .vrow { grid-template-columns: 1fr 1fr; gap: var(--s1) var(--s2); }
   .vrow > .vmain { grid-column: 1 / -1; margin-bottom: var(--s1); }
   .vcell { grid-template-columns: 24px 1fr; align-items: center; column-gap: var(--s1); }
-  .vcell .lbl { display: inline-grid; grid-row: 1 / 3; }
+  .vcell .lbl { display: inline-grid; grid-row: 1 / 5; align-self: start; }
+  .scan-bar { flex-direction: column; align-items: stretch; gap: var(--s2); }
   .videos-view { padding: var(--s4) calc(var(--s3) + var(--safe-r)) calc(var(--s8) + var(--safe-b)) calc(var(--s3) + var(--safe-l)); }
   .tabs-inner { padding: 0 calc(var(--s3) + var(--safe-r)) 0 calc(var(--s3) + var(--safe-l)); }
 }

@@ -210,6 +210,10 @@
 
   <main class="videos-view" id="videosView" hidden>
     <div class="section-head"><h2 class="micro">Videos</h2><span class="mono" id="videosSummary"></span></div>
+    <div class="scan-bar">
+      <button class="primary" id="scanBtn" type="button">Scan my channels</button>
+      <div class="mono" id="scanStatus">Reads your past posts on every connected platform and matches the same video across them, so nothing gets posted twice.</div>
+    </div>
     <div class="videos-tools">
       <input id="videoSearch" type="search" placeholder="Search titles and captions" />
       <select id="videoFilter">
@@ -218,7 +222,9 @@
         <option value="missing:facebook">Not on Facebook</option>
         <option value="missing:instagram">Not on Instagram</option>
         <option value="missing:tiktok">Not on TikTok</option>
-        <option value="from:tiktok">From TikTok workflows</option>
+        <option value="from:tiktok">From TikTok</option>
+        <option value="origin:scan">Found by scan (to review)</option>
+        <option value="origin:manual">Marked by you</option>
       </select>
     </div>
     <div class="vtable" id="videoTable"></div>
