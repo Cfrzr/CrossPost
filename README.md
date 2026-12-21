@@ -73,7 +73,15 @@ Every platform requires you to register a free "developer app" that you own. Thi
 - **Schedule:** toggle it on and pick a time. The app must be **running** at that time. If your computer was off, the post goes out the next time you start the app.
 - **Posts list:** shows live status per channel, with links to the published posts. If one channel fails, **Retry failed** re-sends only that channel.
 
-Uploaded videos are kept in `data/uploads/` until every channel succeeds, then deleted automatically. Your logins are stored in `data/db.json`, with copies from the last 7 days in `data/backups/`. Keep both private.
+### Workflows (automatic cross-posting from TikTok)
+1. Connect TikTok with the `video.list` scope, plus the channels to post to.
+2. **Videos → Scan my channels**, then answer any possible matches. This stops videos you already posted by hand from going out twice.
+3. **Workflows → New workflow:** choose new videos, past videos or both. Past videos go out oldest first, up to your daily limit.
+
+Crosspost checks TikTok every 5 minutes. A failed download is tried again after 15 minutes and after an hour. If 3 fail in a row, downloads pause for an hour.
+
+### Files and storage
+Uploaded videos are kept in `data/uploads/` until every channel succeeds, then deleted automatically. Videos from failed posts are kept 14 days for Retry. Uploads are limited to 1 GB (change it with `MAX_UPLOAD_MB`). Your logins are stored in `data/db.json`, with copies from the last 7 days in `data/backups/`. `data/session-secret` signs the login cookies. Keep all of these private.
 
 ## Running it online (Railway)
 Set these variables on the host: `APP_PASSWORD` (required: the app won't start online without it), `BASE_URL=https://your-domain`, `DATA_DIR=/data` (mount a volume at `/data`), plus your platform keys. Update every platform's redirect URI to `https://your-domain/auth/<youtube|meta|tiktok>/callback`. For the full walkthrough, see the "Put it online" section of the install guide.
@@ -89,6 +97,7 @@ Set these variables on the host: `APP_PASSWORD` (required: the app won't start o
 ## Troubleshooting
 - **"Sign-in expired"**: click Disconnect, then Connect.
 - **Instagram tile says "No IG linked"**: the selected Facebook Page has no Business/Creator Instagram account attached. Link it in Meta Business Suite, then reconnect.
+- **"Too many wrong tries"**: sign-in is locked for 15 minutes on that connection. Restarting the app clears it.
 - **"May already be posted"**: the platform's reply got lost. Crosspost checks every 5 minutes; you can also answer it yourself.
 - **"Refusing to start: db.json is damaged"**: there was no usable backup. Nothing was overwritten; repair the file or move it away.
 - Errors appear under each post in the list, with the platform's own message.

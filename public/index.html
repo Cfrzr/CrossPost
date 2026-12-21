@@ -50,6 +50,10 @@
     <div class="why"><p id="noticeText"></p><div><button class="small" type="button" id="noticeDismiss">Got it</button></div></div>
   </div>
 
+  <div class="notice-wrap" id="spaceNotice" hidden>
+    <div class="why"><p id="spaceText"></p></div>
+  </div>
+
   <div id="toast" class="toast" hidden></div>
 
   <main class="layout" id="postView">
@@ -87,6 +91,7 @@
         <label class="field">
           <span>Caption <em id="count">0 / 2200</em></span>
           <textarea id="description" rows="5" placeholder="Caption, hashtags, links…"></textarea>
+          <p class="cut" id="captionWarn" role="status" hidden></p>
         </label>
 
         <div class="field">
@@ -140,27 +145,6 @@
 
     <!-- RIGHT: channels + posts -->
     <aside class="col">
-      <section id="accountPanel" class="panel" hidden>
-        <div class="section-head"><h2 class="micro">Account</h2><button class="link" type="button" id="accountClose">Close</button></div>
-        <form id="pwForm" class="stack">
-          <p class="name">Change your password</p>
-          <input type="password" id="pwCurrent" placeholder="Current password" autocomplete="current-password" required />
-          <input type="password" id="pwNext" placeholder="New password (8+ characters)" autocomplete="new-password" minlength="8" required />
-          <div><button type="submit" class="small">Update password</button></div>
-        </form>
-        <div id="adminArea" hidden>
-          <p class="name" style="margin-top:var(--s3)">People who can sign in</p>
-          <ul class="list" id="userList"></ul>
-          <form id="addUserForm" class="stack" style="margin-top:var(--s2)">
-            <p class="name">Add a person</p>
-            <input id="newUser" placeholder="Username (e.g. sam)" autocapitalize="none" required />
-            <input type="password" id="newPass" placeholder="Their starting password (8+ characters)" autocomplete="new-password" minlength="8" required />
-            <div><button type="submit" class="small">Add person</button></div>
-            <p class="mono">They sign in at this same address and connect their own channels. They can't see yours.</p>
-          </form>
-        </div>
-      </section>
-
       <section class="panel">
         <div class="section-head"><h2 class="micro">Channels</h2></div>
         <ul class="list" id="connections"></ul>
@@ -245,6 +229,29 @@
     </div>
     <div class="vtable" id="videoTable"></div>
    </section>
+  </main>
+
+  <main class="page narrow" id="accountView" hidden>
+    <section class="panel">
+      <div class="section-head"><h2 class="micro">Account</h2><button class="link" type="button" id="accountClose">Close</button></div>
+      <form id="pwForm" class="stack">
+        <p class="name">Change your password</p>
+        <input type="password" id="pwCurrent" placeholder="Current password" autocomplete="current-password" required />
+        <input type="password" id="pwNext" placeholder="New password (8+ characters)" autocomplete="new-password" minlength="8" required />
+        <div><button type="submit" class="small">Update password</button></div>
+      </form>
+      <div id="adminArea" hidden>
+        <p class="name" style="margin-top:var(--s3)">People who can sign in</p>
+        <ul class="list" id="userList"></ul>
+        <form id="addUserForm" class="stack" style="margin-top:var(--s2)">
+          <p class="name">Add a person</p>
+          <input id="newUser" placeholder="Username (e.g. sam)" autocapitalize="none" required />
+          <input type="password" id="newPass" placeholder="Their starting password (8+ characters)" autocomplete="new-password" minlength="8" required />
+          <div><button type="submit" class="small">Add person</button></div>
+          <p class="mono">They sign in at this same address and connect their own channels. They can't see yours.</p>
+        </form>
+      </div>
+    </section>
   </main>
 
   <main class="page" id="releasesView" hidden>

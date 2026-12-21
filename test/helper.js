@@ -29,6 +29,8 @@ const world = {
   fail: {},            // channel → 'lost' (goes live, reply lost) | 'dropped' (never arrives) | 'rejected' (4xx)
   tiktokGivesId: true, // public id available straight away?
   delay: 20,
+  errors: {},          // channel → [status, body] sent instead of the upload's normal reply
+  downloadFails: 0,    // how many TikTok downloads fail next
 };
 const json = (body, status = 200, headers) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers });
 let n = 0;
@@ -52,6 +54,7 @@ global.fetch = async (url, o = {}) => {
   const q = (k) => (o.body instanceof URLSearchParams ? o.body.get(k) : searchParams.get(k));
 
   // YouTube
+  if (pathname === '/upload/youtube/v3/videos' && world.errors.youtube) return json(world.errors.youtube[1], world.errors.youtube[0]);
   if (pathname === '/upload/youtube/v3/videos') {
     const id = 'yt' + ++n;
     sessions.set(id, { title: JSON.parse(o.body).snippet.title });
@@ -71,8 +74,10 @@ global.fetch = async (url, o = {}) => {
   }
   // Facebook
   if (pathname.endsWith('/pg/videos') && o.method === 'POST') {
+    const sent = await new Response(o.body, { headers: o.headers }).formData(); // a real parser checks the form
+    if (!sent.get('source').size) throw new Error('empty video');
     const id = 'fb' + ++n;
-    const r = publish('facebook', { id, title: o.body.get('title'), caption: o.body.get('description') });
+    const r = publish('facebook', { id, title: sent.get('title') || '', caption: sent.get('description') });
     return r === 'rejected' ? json({ error: { message: 'Bad video' } }, 400) : r === 'lost' ? lostReply() : json({ id });
   }
   if (pathname.endsWith('/pg/videos')) return json({ data: world.live.facebook.map((v) => ({ id: v.id, title: v.title, description: v.caption, created_time: v.at })) });
@@ -82,6 +87,7 @@ global.fetch = async (url, o = {}) => {
   if (pathname.endsWith('/ig/media') && o.method === 'POST') { const id = 'box' + ++n; sessions.set(id, { caption: q('caption') }); return json({ id }); }
   if (pathname.endsWith('/ig/media')) return json({ data: world.live.instagram.map((v) => ({ id: v.id, caption: v.caption, timestamp: v.at, media_type: 'VIDEO' })) });
   if (pathname.endsWith('/ig/media_publish')) {
+    if (world.errors.instagram) return json(world.errors.instagram[1], world.errors.instagram[0]);
     const box = sessions.get(q('creation_id'));
     const id = 'ig' + ++n;
     const r = publish('instagram', { id, caption: box.caption });
@@ -121,6 +127,7 @@ async function start() {
   http.sleep = () => wait(5); // platforms are "processed" quickly here
   require('../lib/ytdlp').downloadTikTok = async (url, out) => {
     await wait(20);
+    if (world.downloadFails > 0) { world.downloadFails--; throw new Error('yt-dlp: ERROR: Unable to extract webpage video data'); }
     const f = path.join(out, `dl-${++n}.mp4`);
     fs.writeFileSync(f, 're-encoded ' + url); // TikTok re-encodes, so the file never matches the original
     return f;
@@ -154,6 +161,6 @@ const counts = () => Object.fromEntries(Object.entries(world.live).map(([k, v]) 
 async function workflow(mode, destinations) { return (await api('POST', '/api/workflows', { mode, destinations })).body; }
 async function runWorkflow(id) { await api('POST', `/api/workflows/${id}/run`); await wait(50); return idle(); }
 async function scan() { await api('POST', '/api/videos/scan'); return until(async () => { const d = await get('/api/videos'); return !d.scan.running && d; }, 'scan'); }
-function reset() { for (const k of Object.keys(world.live)) world.live[k] = []; world.tiktokFeed = []; world.fail = {}; world.tiktokGivesId = true; }
+function reset() { for (const k of Object.keys(world.live)) world.live[k] = []; world.tiktokFeed = []; world.fail = {}; world.errors = {}; world.downloadFails = 0; world.tiktokGivesId = true; }
 
-module.exports = { dir, USER, world, seed, seedData, connections, start, api, get, upload, until, idle, counts, workflow, runWorkflow, scan, reset, tiktokVideo, wait, now, day };
+module.exports = { BASE, realFetch, json, dir, USER, world, seed, seedData, connections, start, api, get, upload, until, idle, counts, workflow, runWorkflow, scan, reset, tiktokVideo, wait, now, day };

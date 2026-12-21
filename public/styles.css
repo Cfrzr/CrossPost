@@ -149,6 +149,7 @@ body { background: var(--dominant); color: var(--ink); font: 400 15px/24px var(-
 .page { max-width: 1280px; margin: 0 auto; padding: 0 calc(var(--s4) + var(--safe-r)) calc(var(--s12) + var(--safe-b)) calc(var(--s4) + var(--safe-l)); display: grid; gap: var(--s3); }
 
 /* ---------- Layout ---------- */
+.page.narrow { grid-template-columns: minmax(0, 640px); }
 .layout { max-width: 1280px; margin: 0 auto; padding: 0 calc(var(--s4) + var(--safe-r)) calc(var(--s12) + var(--safe-b)) calc(var(--s4) + var(--safe-l)); display: grid; grid-template-columns: 3fr 2fr; gap: var(--s3); align-items: start; }
 .col { display: grid; gap: var(--s3); min-width: 0; }
 .section-head { display: flex; flex-wrap: wrap; gap: 4px var(--s2); justify-content: space-between; align-items: baseline; padding-bottom: var(--s2); border-bottom: 1px solid var(--rule); margin-bottom: var(--s2); }
@@ -183,6 +184,7 @@ select { width: auto; }
 .field > span { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
 .field em { font: 400 13px/16px var(--f-mono); font-style: normal; color: var(--ink-soft); }
 .field em.over { color: var(--fail); }
+.cut { margin: 0; font-size: 13px; line-height: 16px; color: var(--fail); }
 
 /* ---------- Dropzones ---------- */
 .media-row { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s2); margin-bottom: var(--s3); }

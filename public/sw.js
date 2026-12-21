@@ -21,6 +21,7 @@ self.addEventListener('fetch', (event) => {
     await cache.put('/shared/meta', new Response(JSON.stringify({
       title: data.get('title') || '',
       text: data.get('text') || '',
+      at: Date.now(),
     }), { headers: { 'Content-Type': 'application/json' } }));
     return Response.redirect('/?shared=1', 303);
   })());

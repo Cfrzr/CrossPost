@@ -44,7 +44,9 @@
     </form>
   </main>
   <script>
-    if (new URLSearchParams(location.search).get('error')) document.getElementById('err').hidden = false;
+    const error = new URLSearchParams(location.search).get('error');
+    if (error === 'locked') document.getElementById('err').textContent = 'Too many wrong tries. Wait 15 minutes, then try again.';
+    document.getElementById('err').hidden = !error;
   </script>
 </body>
 </html>

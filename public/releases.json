@@ -1,5 +1,21 @@
 [
   {
+    "version": "2.2",
+    "date": "2026-12-21",
+    "title": "Steadier, safer and clearer",
+    "notes": [
+      "Large videos are sent in pieces, so posting to four channels no longer risks crashing the app.",
+      "Uploads are limited to 1 GB, and you get a warning when storage runs low. Videos from failed posts are deleted after 14 days.",
+      "Ten wrong passwords lock sign-in for 15 minutes. Changing your password signs out your other devices.",
+      "Failed TikTok downloads are tried again by themselves, up to 3 times. They no longer use up your daily past-video limit.",
+      "The TikTok downloader now really does update itself every 3 days.",
+      "Account has its own page and opens from every tab.",
+      "Error details stay open while the page refreshes, and error messages name the right platform and limit.",
+      "A video you share from your gallery while signed out is waiting for you after you sign in.",
+      "You're warned when a caption is too long for one of your channels."
+    ]
+  },
+  {
     "version": "2.1",
     "date": "2026-12-21",
     "title": "No more double posts, and safer data",

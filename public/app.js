@@ -36,6 +36,17 @@ function toast(msg, bad = false) {
   toastTimer = setTimeout(() => (t.hidden = true), bad ? 7000 : 3500);
 }
 
+// Redraw only when something changed, and keep opened details open.
+const drawn = new WeakMap();
+function draw(el, html) {
+  if (drawn.get(el) === html) return false;
+  const open = new Set([...el.querySelectorAll('details[data-k][open]')].map((d) => d.dataset.k));
+  el.innerHTML = html;
+  drawn.set(el, html);
+  for (const d of el.querySelectorAll('details[data-k]')) if (open.has(d.dataset.k)) d.open = true;
+  return true;
+}
+
 async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
   if (res.status === 401) { location.href = '/login.html'; throw new Error('Signed out'); }
@@ -60,6 +71,9 @@ async function loadStatus() {
   $('notice').hidden = !status.notice;
   $('noticeText').textContent = (status.notice || '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/, (t) => fmtTime(t));
   $('noticeDismiss').hidden = !status.user?.admin;
+  const st = status.storage || {};
+  $('spaceNotice').hidden = !st.low;
+  if (st.low) $('spaceText').textContent = `Storage is running low: ${fmtSize(st.free)} of ${fmtSize(st.total)} left. Remove failed posts you no longer need, or add space in Railway. When it's full, new uploads are turned away.`;
   renderConnections();
   renderTargets();
   renderWorkflowForm();
@@ -130,6 +144,7 @@ $('targets').addEventListener('change', (e) => {
   e.target.checked ? selected.add(ch) : selected.delete(ch);
   localStorage.setItem('crosspost.targets', JSON.stringify([...selected]));
   renderTargets();
+  checkCaption();
 });
 
 // ---------- File pickers ----------
@@ -137,6 +152,9 @@ function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6)
 
 function setVideo(file) {
   if (!file || !file.type.startsWith('video/')) return toast('That doesn’t look like a video file', true);
+  const st = status?.storage;
+  if (st && file.size > st.maxUpload) return toast(`That video is ${fmtSize(file.size)}. The limit is ${fmtSize(st.maxUpload)}.`, true);
+  if (st && st.room !== null && file.size > st.room) return toast(`Not enough storage for this video: ${fmtSize(st.room)} left. Remove failed posts you no longer need, or add space in Railway.`, true);
   videoFile = file;
   const v = $('videoPreview');
   v.src = URL.createObjectURL(file);
@@ -172,7 +190,23 @@ $('description').addEventListener('input', () => {
   const n = $('description').value.length;
   $('count').textContent = `${n} / 2200`;
   $('count').classList.toggle('over', n > 2200);
+  checkCaption();
 });
+$('title').addEventListener('input', checkCaption);
+
+// Which selected channels would cut this caption short? (TikTok's limit covers the title too.)
+function cutChannels() {
+  const text = $('description').value.trim(), title = $('title').value.trim();
+  const length = { youtube: text.length, instagram: text.length, tiktok: [title, text].filter(Boolean).join('\n\n').length };
+  const limit = { youtube: 5000, instagram: 2200, tiktok: 2200 };
+  return Object.keys(length).filter((ch) => selected.has(ch) && status?.ready[ch] && length[ch] > limit[ch])
+    .map((ch) => `${CHANNELS[ch].label} (${(length[ch] - limit[ch]).toLocaleString()} over)`);
+}
+function checkCaption() {
+  const cut = cutChannels();
+  $('captionWarn').hidden = !cut.length;
+  $('captionWarn').textContent = cut.length ? `Too long. The end will be cut off on ${cut.join(', ')}.` : '';
+}
 
 // ---------- Schedule ----------
 function defaultScheduleValue() {
@@ -205,6 +239,9 @@ $('composer').addEventListener('submit', (e) => {
   if (targets.includes('youtube') && !$('title').value.trim() && !$('description').value.trim()) {
     return toast('YouTube needs a title (or at least a caption)', true);
   }
+
+  const cut = cutChannels();
+  if (cut.length && !confirm(`Your caption is too long. The end will be cut off on ${cut.join(', ')}. Post it anyway?`)) return;
 
   const fd = new FormData();
   fd.append('video', videoFile);
@@ -308,9 +345,9 @@ function stageRow(ch, r, post) {
         <p>${esc(r.error)}</p>
         <div class="acts">
           <button class="small" data-act="resolve" data-id="${post.id}" data-ch="${ch}" data-posted="1">It's posted</button>
-          ${post.filesKept ? `<button class="small" data-act="resolve" data-id="${post.id}" data-ch="${ch}">It's not there, send it</button>` : ''}
+          <button class="small" data-act="resolve" data-id="${post.id}" data-ch="${ch}" data-kept="${post.filesKept ? 1 : ''}">${post.filesKept ? "It's not there, send it" : "It's not there"}</button>
         </div>
-        ${r.detail ? `<details><summary>Platform's message</summary><pre>${esc(r.detail)}</pre></details>` : ''}
+        ${r.detail ? `<details data-k="${post.id}-${ch}"><summary>Platform's message</summary><pre>${esc(r.detail)}</pre></details>` : ''}
       </div>
     </div>`;
   }
@@ -322,7 +359,7 @@ function stageRow(ch, r, post) {
       <span class="pct">✕</span>
       <div class="why">
         <p>${esc(r.error || 'Unknown error')}</p>
-        ${r.detail ? `<details><summary>Platform's message</summary><pre>${esc(r.detail)}</pre></details>` : ''}
+        ${r.detail ? `<details data-k="${post.id}-${ch}"><summary>Platform's message</summary><pre>${esc(r.detail)}</pre></details>` : ''}
       </div>
     </div>`;
   }
@@ -352,9 +389,9 @@ async function loadPosts() {
   $('postsSummary').textContent = posts.length ? `${posts.length} total${failed ? ` · ${failed} with failures` : ''}` : '';
 
   if (!posts.length) {
-    $('posts').innerHTML = `<p class="empty">Nothing yet. Your posts and schedule appear here.</p>`;
+    draw($('posts'), `<p class="empty">Nothing yet. Your posts and schedule appear here.</p>`);
   } else {
-    $('posts').innerHTML = posts.map((p) => {
+    draw($('posts'), posts.map((p) => {
       const when = p.status === 'scheduled' ? `Goes out ${fmtTime(p.scheduledAt)}`
         : p.finishedAt ? `Finished ${fmtTime(p.finishedAt)}` : `Started ${fmtTime(p.startedAt || p.createdAt)}`;
       const actions = [
@@ -371,8 +408,9 @@ async function loadPosts() {
           <div class="post-actions">${actions}</div>
         </div>
         <div class="stages">${p.channels.map((ch) => stageRow(ch, p.results[ch], p)).join('')}</div>
+        ${p.filesExpired ? '<p class="mono">The video file was removed after 14 days. Upload it again to retry.</p>' : ''}
       </article>`;
-    }).join('');
+    }).join(''));
   }
   // Poll fast while something is posting, slowly otherwise.
   clearTimeout(pollTimer);
@@ -380,11 +418,11 @@ async function loadPosts() {
 }
 
 $('posts').addEventListener('click', async (e) => {
-  const { act, id, ch, posted } = e.target.dataset;
+  const { act, id, ch, posted, kept } = e.target.dataset;
   if (!act) return;
   try {
     if (act === 'resolve') {
-      if (!posted && !confirm(`Only send it if you've checked ${CHANNELS[ch].label} and the video isn't there. Send it now?`)) return;
+      if (!posted && kept && !confirm(`Only send it if you've checked ${CHANNELS[ch].label} and the video isn't there. Send it now?`)) return;
       await api(`/api/posts/${id}/resolve`, { method: 'POST', body: JSON.stringify({ channel: ch, posted: !!posted }) });
     } else if (act === 'delete') {
       if (!confirm('Remove this post from the list? (Already-published videos stay up.)')) return;
@@ -468,17 +506,17 @@ function wfRow(w) {
       </div>
     </div>
     <div class="wf-counts mono">${parts}</div>
-    ${w.lastError ? `<div class="stages"><div class="stage failed"><span></span><div class="why"><p>${esc(w.lastError)}</p>${w.lastErrorDetail ? `<details><summary>Details</summary><pre>${esc(w.lastErrorDetail)}</pre></details>` : ''}</div></div></div>` : ''}
-    ${queueOpen ? `<ul class="queue" id="queue-${w.id}"><li class="mono">Loading…</li></ul>` : ''}
+    ${w.lastError ? `<div class="stages"><div class="stage failed"><span></span><div class="why"><p>${esc(w.lastError)}</p>${w.lastErrorDetail ? `<details data-k="wf-${w.id}"><summary>Details</summary><pre>${esc(w.lastErrorDetail)}</pre></details>` : ''}</div></div></div>` : ''}
+    ${queueOpen ? `<ul class="queue" id="queue-${w.id}"></ul>` : ''}
   </article>`;
 }
 
+const queueHtml = {}; // what each open list last showed, so a redraw doesn't flash "Loading…"
 async function loadQueue(id) {
   const el = $('queue-' + id);
   if (!el) return;
   const items = await api(`/api/workflows/${id}/items`);
-  if (!items.length) { el.innerHTML = '<li class="mono">No TikTok videos found yet.</li>'; return; }
-  el.innerHTML = items.map((i) => {
+  const html = !items.length ? '<li class="mono">No TikTok videos found yet.</li>' : items.map((i) => {
     const acts = [
       i.status === 'queued' ? `<button class="small" data-item="skip" data-vid="${i.videoId}">Skip</button>` : '',
       ['failed', 'skipped', 'partial'].includes(i.status) ? `<button class="small" data-item="queue" data-vid="${i.videoId}">${i.status === 'skipped' ? 'Queue' : 'Try again'}</button>` : '',
@@ -488,9 +526,11 @@ async function loadQueue(id) {
       <div class="cap">${esc(i.caption || '(no caption)')}</div>
       <div class="acts">${acts}</div>
       <div class="meta mono">${new Date(i.postedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} · ${i.kind === 'new' ? 'new' : 'past'} · ${ITEM_LABEL[i.status] || i.status}</div>
-      ${i.note ? `<div class="note mono">${esc(i.note)}${i.detail ? ` <details><summary>Details</summary><pre>${esc(i.detail)}</pre></details>` : ''}</div>` : ''}
+      ${i.note ? `<div class="note mono">${esc(i.note)}${i.retryAt ? ` Trying again after ${fmtTime(i.retryAt)}.` : ''}${i.detail ? ` <details data-k="${esc(i.videoId)}"><summary>Details</summary><pre>${esc(i.detail)}</pre></details>` : ''}</div>` : ''}
     </li>`;
   }).join('');
+  queueHtml[id] = html;
+  draw(el, html);
 }
 
 let wfTimer;
@@ -499,8 +539,12 @@ async function loadWorkflows() {
   try { list = await api('/api/workflows'); } catch { return; }
   const posted = list.reduce((n, w) => n + w.counts.posted, 0);
   $('wfSummary').textContent = list.length ? `${list.length} workflow${list.length > 1 ? 's' : ''} · ${posted} videos cross-posted` : '';
-  $('workflows').innerHTML = list.length ? list.map(wfRow).join('') : '';
-  $('newWorkflow').open = $('newWorkflow').open || !list.length;
+  if (draw($('workflows'), list.map(wfRow).join(''))) {
+    // The lists inside were redrawn too: put back what they showed, with the same details open.
+    for (const id of openQueues) if ($('queue-' + id)) draw($('queue-' + id), queueHtml[id] || '<li class="mono">Loading…</li>');
+  }
+  if (!list.length && !loadWorkflows.offered) $('newWorkflow').open = true; // only the first time, so you can close it
+  loadWorkflows.offered = true;
   for (const id of openQueues) loadQueue(id).catch(() => {});
   const busy = list.some((w) => w.running || w.counts.working);
   clearTimeout(wfTimer);
@@ -552,7 +596,7 @@ darkQuery.addEventListener('change', paintThemeButton); // follows the phone/com
 paintThemeButton();
 
 // ---------- Tabs ----------
-const TABS = ['post', 'workflows', 'videos', 'releases'];
+const TABS = ['post', 'workflows', 'videos', 'releases', 'account'];
 function showTab() {
   const wanted = location.hash.slice(1);
   const tab = TABS.includes(wanted) ? wanted : 'post';
@@ -564,6 +608,7 @@ function showTab() {
   if (tab === 'videos') loadVideos();
   if (tab === 'workflows') loadWorkflows();
   if (tab === 'releases') loadReleases(true);
+  if (tab === 'account') loadAccount();
   window.scrollTo(0, 0);
 }
 
@@ -641,7 +686,8 @@ $('scanBtn').addEventListener('click', async () => {
   catch (err) { toast(err.message, true); }
 });
 
-function renderVideos() {
+function renderVideos(force = false) {
+  if (!force && $('videoTable').querySelector('.vedit')) return; // don't wipe a date or link being typed in
   const q = $('videoSearch').value.trim().toLowerCase();
   const [kind, val] = ($('videoFilter').value || ':').split(':');
   const rows = videoCache.filter((v) => {
@@ -694,9 +740,10 @@ $('videoTable').addEventListener('click', async (e) => {
       const [dateIn, urlIn] = cell.querySelectorAll('input');
       await api('/api/videos/mark', { method: 'POST', body: JSON.stringify({ key, channel: ch, at: dateIn.value ? dateIn.value + 'T12:00:00' : null, url: urlIn.value.trim() || null }) });
       toast(`Marked as posted on ${CHANNELS[ch].label}. Workflows won't post it there.`);
+      cell.querySelector('.vedit').remove();
       loadVideos();
     } else if (act === 'cancel') {
-      renderVideos();
+      renderVideos(true);
     } else if (act === 'unmark') {
       if (!confirm(`Mark this video as NOT posted on ${CHANNELS[ch].label}? Crosspost will forget that post, and workflows may post the video there again.`)) return;
       await api('/api/videos/unmark', { method: 'POST', body: JSON.stringify({ key, channel: ch }) });
@@ -705,25 +752,30 @@ $('videoTable').addEventListener('click', async (e) => {
   } catch (err) { toast(err.message, true); }
 });
 
-$('videoSearch').addEventListener('input', renderVideos);
-$('videoFilter').addEventListener('change', renderVideos);
+$('videoSearch').addEventListener('input', () => renderVideos(true));
+$('videoFilter').addEventListener('change', () => renderVideos(true));
 
-// ---------- Account panel ----------
-async function openAccount() {
-  $('accountPanel').hidden = false;
-  $('adminArea').hidden = !status?.user?.admin;
-  if (status?.user?.admin) await loadUsers();
-  $('accountPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+// ---------- Account page ----------
+async function loadAccount() {
+  try {
+    if (!status) await loadStatus();
+    $('adminArea').hidden = !status.user?.admin;
+    if (status.user?.admin) await loadUsers();
+  } catch (err) { toast(err.message, true); }
 }
-$('accountBtn').addEventListener('click', openAccount);
-$('accountClose').addEventListener('click', () => ($('accountPanel').hidden = true));
+let beforeAccount = '#post';
+$('accountBtn').addEventListener('click', () => {
+  if (location.hash !== '#account') beforeAccount = location.hash || '#post';
+  location.hash = 'account';
+});
+$('accountClose').addEventListener('click', () => (location.hash = beforeAccount));
 
 $('pwForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
     await api('/api/account/password', { method: 'POST', body: JSON.stringify({ current: $('pwCurrent').value, next: $('pwNext').value }) });
     $('pwForm').reset();
-    toast('Password updated ✓');
+    toast('Password updated ✓ Your other devices are signed out.');
   } catch (err) { toast(err.message, true); }
 });
 
@@ -780,10 +832,15 @@ const OPENED_FROM_SHARE = new URLSearchParams(location.search).has('shared');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 async function receiveSharedVideo() {
-  if (!OPENED_FROM_SHARE || !('caches' in window)) return;
+  // Also looked for on a normal start: a video shared while signed out waits here until you've signed in.
+  if (!('caches' in window)) return;
   try {
+    if (!OPENED_FROM_SHARE && !(await caches.has('crosspost-share'))) return;
     const cache = await caches.open('crosspost-share');
     const [videoRes, metaRes] = await Promise.all([cache.match('/shared/video'), cache.match('/shared/meta')]);
+    if (!OPENED_FROM_SHARE && !metaRes) return;
+    const shared = metaRes ? await metaRes.json() : {};
+    if (Date.now() - (shared.at || Date.now()) > 24 * 60 * 60_000) { await caches.delete('crosspost-share'); return; } // forgotten
     if (videoRes) {
       const blob = await videoRes.blob();
       const name = decodeURIComponent(videoRes.headers.get('X-File-Name') || 'shared-video.mp4');
@@ -793,8 +850,7 @@ async function receiveSharedVideo() {
       toast('That share had no video in it', true);
     }
     if (metaRes) {
-      const meta = await metaRes.json();
-      const text = [meta.title, meta.text].filter(Boolean).join('\n');
+      const text = [shared.title, shared.text].filter(Boolean).join('\n');
       if (text && !$('description').value) { $('description').value = text; $('description').dispatchEvent(new Event('input')); }
     }
     await Promise.all([cache.delete('/shared/video'), cache.delete('/shared/meta')]);
@@ -803,9 +859,9 @@ async function receiveSharedVideo() {
   }
 }
 
-loadStatus().catch((e) => toast(e.message, true));
+const statusReady = loadStatus().catch((e) => toast(e.message, true));
 loadPosts();
 loadWorkflows();
 loadReleases();
 showTab();
-receiveSharedVideo();
+statusReady.then(() => status && receiveSharedVideo()); // only once we know you're signed in

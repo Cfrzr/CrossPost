@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 
-const { state, save, DATA_DIR, userConn, restored } = require('./lib/db');
+const { state, save, userConn, restored } = require('./lib/db');
 const users = require('./lib/users');
 const youtube = require('./lib/youtube');
 const meta = require('./lib/meta');
@@ -15,7 +15,9 @@ const engine = require('./lib/engine');
 const ledger = require('./lib/ledger');
 const workflows = require('./lib/workflows');
 const scanner = require('./lib/scan');
+const storage = require('./lib/storage');
 
+const { wrap } = auth;
 const { channels, createPost, runPost, removeFiles } = engine;
 
 const PORT = process.env.PORT || 3000;
@@ -23,9 +25,9 @@ const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\
 
 // Connection providers: what you log in to. (Channels, where posts go, live in lib/engine.js.)
 const providers = { youtube, meta, tiktok };
-const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const { UPLOAD_DIR } = storage;
 const upload = multer({
+  limits: { fileSize: storage.info().maxUpload, files: 2, fields: 20, fieldSize: 100_000 },
   storage: multer.diskStorage({
     destination: UPLOAD_DIR,
     filename: (req, file, cb) => cb(null, crypto.randomUUID() + path.extname(file.originalname).toLowerCase()),
@@ -59,10 +61,11 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // ---------------- OAuth ----------------
 const pending = new Map();
+const providerFor = (name) => (Object.hasOwn(providers, name) ? providers[name] : null);
 const redirectUri = (p) => `${BASE_URL}/auth/${p}/callback`;
 
 app.get('/auth/:provider', (req, res) => {
-  const p = providers[req.params.provider];
+  const p = providerFor(req.params.provider);
   if (!p) return res.status(404).send('Unknown provider');
   if (!p.configured()) return res.redirect('/?error=' + encodeURIComponent(`Add the ${req.params.provider} keys to your .env file first`));
   const s = crypto.randomBytes(16).toString('hex');
@@ -72,7 +75,7 @@ app.get('/auth/:provider', (req, res) => {
 
 app.get('/auth/:provider/callback', async (req, res) => {
   const name = req.params.provider;
-  const p = providers[name];
+  const p = providerFor(name);
   const st = pending.get(req.query.state);
   pending.delete(req.query.state);
   try {
@@ -130,6 +133,7 @@ app.get('/api/status', (req, res) => {
   res.json({
     configured: { youtube: youtube.configured(), meta: meta.configured(), tiktok: tiktok.configured() },
     passwordProtected: auth.enabled(),
+    storage: storage.info(),
     brandLogos: brandLogos(),
     notice: state.notice || null,
     user: users.publicUser(req.user),
@@ -149,6 +153,7 @@ app.post('/api/meta/page', (req, res) => {
 });
 
 app.delete('/api/connections/:provider', (req, res) => {
+  if (!providerFor(req.params.provider)) return res.status(404).json({ error: 'Unknown provider' });
   delete userConn(req.user.id)[req.params.provider];
   save();
   res.json({ ok: true });
@@ -158,7 +163,16 @@ const ownPost = (req) => state.posts.find((p) => p.id === req.params.id && p.use
 
 const fileInfo = (f) => f && { path: f.path, name: f.originalname, mime: f.mimetype, size: f.size };
 
-app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]), async (req, res) => {
+// Turn away a file that won't fit before receiving it.
+const checkRoom = (req, res, next) => {
+  const no = storage.refuse(Math.max(0, (Number(req.headers['content-length']) || 0) - 100_000)); // minus the form fields
+  if (!no) return next();
+  res.set('Connection', 'close').status(no.status).json({ error: no.error });
+};
+const text = (v) => (typeof v === 'string' ? v.trim() : '');
+const oneOf = (v, options) => (options.includes(v) ? v : options[0]);
+
+app.post('/api/posts', checkRoom, upload.fields([{ name: 'video', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]), wrap(async (req, res) => {
   const video = req.files?.video?.[0];
   const thumb = req.files?.thumbnail?.[0];
   const cleanup = () => [video, thumb].forEach((f) => f && fs.rm(f.path, { force: true }, () => {}));
@@ -192,11 +206,11 @@ app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 't
   const post = createPost({
     userId: req.user.id,
     scheduledAt,
-    title: (req.body.title || '').trim(),
-    description: (req.body.description || '').trim(),
+    title: text(req.body.title),
+    description: text(req.body.description),
     options: {
-      youtubePrivacy: req.body.youtubePrivacy || 'public',
-      tiktokPrivacy: req.body.tiktokPrivacy || 'PUBLIC_TO_EVERYONE',
+      youtubePrivacy: oneOf(req.body.youtubePrivacy, ['public', 'unlisted', 'private']),
+      tiktokPrivacy: oneOf(req.body.tiktokPrivacy, ['PUBLIC_TO_EVERYONE', 'FOLLOWER_OF_CREATOR', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY']),
     },
     video: videoInfo,
     thumbnail: fileInfo(thumb),
@@ -204,7 +218,7 @@ app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 't
   });
   if (!scheduledAt) runPost(post);
   res.json({ ok: true, id: post.id, skippedDuplicates: duplicates });
-});
+}));
 
 app.get('/api/posts', (req, res) => {
   res.json(state.posts.filter((p) => p.userId === req.user.id).map(({ video, thumbnail, ...p }) => ({
@@ -254,8 +268,11 @@ app.delete('/api/posts/:id', (req, res) => {
 // ---------------- Account & users ----------------
 
 app.post('/api/account/password', (req, res) => {
+  const who = 'account:' + req.user.id;
+  if (!auth.allowTry(who)) return res.status(429).json({ error: 'Too many wrong tries. Wait 15 minutes, then try again.' });
   if (!users.checkPassword(req.body.current, req.user.pass)) return res.status(400).json({ error: 'Current password is wrong' });
-  try { users.setPassword(req.user, req.body.next); res.json({ ok: true }); }
+  auth.clearTries(who);
+  try { users.setPassword(req.user, req.body.next); auth.signIn(res, req.user); res.json({ ok: true }); } // this device stays signed in
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 
@@ -372,11 +389,30 @@ app.post('/api/workflows/:id/items/:videoId/:action', (req, res) => {
   if (!item) return res.status(404).json({ error: 'Not found' });
   if (['downloading', 'posting'].includes(item.status)) return res.status(400).json({ error: 'This video is being processed right now' });
   if (req.params.action === 'skip') Object.assign(item, { status: 'skipped', note: 'Skipped by you' });
-  else if (req.params.action === 'queue') Object.assign(item, { status: 'queued', note: null, detail: null });
+  else if (req.params.action === 'queue') { Object.assign(item, { status: 'queued', note: null, detail: null, tries: 0, retryAt: null }); wf.waitUntil = null; wf.downloadFails = 0; }
   else return res.status(400).json({ error: 'Unknown action' });
   save();
   res.json({ ok: true });
 });
+
+// ---------------- Errors ----------------
+// Every error in a route ends up here, so one bad request can't take the app down.
+app.use((err, req, res, next) => {
+  let status = err.status || err.statusCode || 500;
+  let message = 'That request wasn\'t valid';
+  if (err instanceof multer.MulterError) {
+    status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    message = err.code === 'LIMIT_FILE_SIZE' ? storage.refuse(Infinity).error : 'The upload form wasn\'t valid';
+  } else if (err.code === 'ENOSPC') {
+    status = 507; message = 'Crosspost\'s storage is full. Remove failed posts you no longer need, or add space in Railway.';
+  } else if (status >= 500) {
+    message = 'Something went wrong in Crosspost. Try again.';
+  }
+  if (status >= 500) console.error(`[${req.method} ${req.path}]`, err);
+  if (res.headersSent) return next(err);
+  res.status(status).json({ error: message });
+});
+process.on('unhandledRejection', (err) => console.error('[unhandled]', err));
 
 // ---------------- Startup ----------------
 if (restored) {
@@ -388,6 +424,7 @@ ledger.backfillHistory();
 engine.onFinished(workflows.onPostFinished);
 workflows.init({ createPost, runPost, channelReady, uploadDir: UPLOAD_DIR, restored });
 engine.start();
+storage.start(engine.isRunning);
 
 // With a password set, accept outside connections (needed on a host); otherwise stay local-only.
 const HOST = auth.enabled() ? '0.0.0.0' : '127.0.0.1';
