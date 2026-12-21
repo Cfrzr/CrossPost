@@ -6,7 +6,19 @@ const CHANNELS = {
 };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const badge = (ch, size = '') => `<span class="badge ${size} b-${ch}">${CHANNELS[ch].short}</span>`;
+let BRAND_LOGOS = {};
+try { BRAND_LOGOS = JSON.parse(localStorage.getItem('crosspost.logos') || '{}'); } catch {}
+// Official logo if one has been added to public/icons/brands, otherwise the text badge.
+const badge = (ch, size = '') => {
+  const logo = BRAND_LOGOS[ch];
+  if (logo) {
+    const alt = CHANNELS[ch].label;
+    return logo.light === logo.dark
+      ? `<span class="badge logo ${size}"><img src="${logo.light}" alt="${alt}" /></span>`
+      : `<span class="badge logo ${size}"><img class="logo-light" src="${logo.light}" alt="${alt}" /><img class="logo-dark" src="${logo.dark}" alt="${alt}" /></span>`;
+  }
+  return `<span class="badge ${size} b-${ch}">${CHANNELS[ch].short}</span>`;
+};
 
 let status = null;
 let videoFile = null;
@@ -35,6 +47,10 @@ async function api(path, opts = {}) {
 // ---------- Channels ----------
 async function loadStatus() {
   status = await api('/api/status');
+  const logosChanged = JSON.stringify(status.brandLogos || {}) !== JSON.stringify(BRAND_LOGOS);
+  BRAND_LOGOS = status.brandLogos || {};
+  try { localStorage.setItem('crosspost.logos', JSON.stringify(BRAND_LOGOS)); } catch {}
+  if (logosChanged) { loadPosts(); loadWorkflows(); if (!$('videosView').hidden) renderVideos(); }
   $('who').hidden = !status.passwordProtected;
   $('whoami').textContent = status.user ? status.user.username : '';
   renderConnections();

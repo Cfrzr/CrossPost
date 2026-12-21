@@ -115,10 +115,25 @@ function channelReady(ch, userId) {
   return !!userConn(userId)[channels[ch].provider];
 }
 
+// Official platform logos dropped into public/icons/brands (see the README there).
+const BRAND_DIR = path.join(__dirname, 'public', 'icons', 'brands');
+function brandLogos() {
+  let files = [];
+  try { files = fs.readdirSync(BRAND_DIR); } catch {}
+  const pick = (name) => files.find((f) => /\.(svg|png|webp)$/i.test(f) && f.replace(/\.[^.]+$/, '').toLowerCase() === name);
+  const out = {};
+  for (const p of ['youtube', 'facebook', 'instagram', 'tiktok']) {
+    const light = pick(p), dark = pick(p + '-dark');
+    if (light || dark) out[p] = { light: '/icons/brands/' + (light || dark), dark: '/icons/brands/' + (dark || light) };
+  }
+  return out;
+}
+
 app.get('/api/status', (req, res) => {
   res.json({
     configured: { youtube: youtube.configured(), meta: meta.configured(), tiktok: tiktok.configured() },
     passwordProtected: auth.enabled(),
+    brandLogos: brandLogos(),
     user: users.publicUser(req.user),
     connections: publicConnections(req.user.id),
     ready: Object.fromEntries(Object.keys(channels).map((c) => [c, channelReady(c, req.user.id)])),

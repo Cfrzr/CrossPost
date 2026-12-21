@@ -90,7 +90,7 @@ shadcn/ui is not available here. These are the repo's primitives, with their sha
 | Field (`Label` + control) | `.field`, `.field em` (counter/hint) | `public/index.html` (Title, Description) |
 | Switch (`Switch`) | `.switch`, `.slider`, `.switch-label` | Schedule toggle in `public/index.html` |
 | Toggle chip (`ToggleGroup`) | `.chip`, `.chip.checked`, `.chip.disabled`; rendered by `renderTargets()` in `public/app.js` | Channel picker |
-| Badge (`Badge`) | `.badge.b-youtube / b-facebook / b-instagram / b-tiktok`; `badge(ch)` in `public/app.js` | The only place brand colours appear |
+| Badge (`Badge`) | `badge(ch)` in `public/app.js`; `.badge.logo` (official logo files in `public/icons/brands/`, see its README) or `.badge.b-*` text fallback | The only place brand marks and colours appear. Only official, unmodified logo files: never redraw or recolour them |
 | Status pill (`Badge` variant) | `.status-pill.st-*` | Post-level status |
 | Progress (`Progress`) | `.progress > .bar` | Upload and per-channel progress |
 | Dropzone | `.drop`, `.drop-empty`, `.file-meta`, `.clear`; `wireDrop()` in `public/app.js` | Video and thumbnail inputs |

@@ -199,6 +199,15 @@ select { width: auto; }
 /* ---------- Badge ---------- */
 .badge { width: 32px; height: 32px; border-radius: 6px; display: inline-grid; place-items: center; color: var(--on-brand); font: 800 13px/16px var(--f-body); flex: none; }
 .badge.sm { width: 24px; height: 24px; border-radius: 4px; font-size: 11px; }
+.badge.logo { background: transparent; border-radius: 0; }
+.badge.logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.badge.logo .logo-dark { display: none; }
+[data-theme="dark"] .badge.logo .logo-light { display: none; }
+[data-theme="dark"] .badge.logo .logo-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .badge.logo .logo-light { display: none; }
+  :root:not([data-theme="light"]) .badge.logo .logo-dark { display: block; }
+}
 .b-youtube { background: var(--yt); } .b-facebook { background: var(--fb); } .b-instagram { background: var(--ig); } .b-tiktok { background: var(--tt); }
 
 /* ---------- Options / switch ---------- */
