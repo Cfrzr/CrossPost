@@ -30,29 +30,31 @@ Loaded once from Google Fonts in each HTML `<head>`. The stacks fall back to eac
 
 ## 2. Colour
 
-There is one dominant colour and one accent. Everything else is a neutral built from them.
+A 60 / 30 / 10 split, all as CSS variables (updated Dec 20 2026 at Cameron's request).
 
 ```css
 :root {
-  --dominant:      #17362e;  /* deep spruce: header band, primary text on light, selected states */
-  --dominant-ink:  #f3efe6;  /* text on dominant */
-  --accent:        #ff5b2e;  /* signal orange: the ONE primary action per view, live progress bars */
-  --accent-ink:    #17110d;  /* text on accent */
-
-  --paper:         #f3efe6;  /* page background (warm off-white, never pure #fff) */
-  --ink:           #17362e;  /* = dominant */
-  --ink-soft:      color-mix(in srgb, var(--dominant) 62%, var(--paper));
-  --rule:          color-mix(in srgb, var(--dominant) 16%, var(--paper));
-  --wash:          color-mix(in srgb, var(--dominant) 6%,  var(--paper));
+  --dominant:    #7a7266;  /* 60%: taupe. Page background and header */
+  --paper:       #ece2d0;  /* 30%: cream. Every content panel */
+  --accent:      #29335c;  /* 10%: navy. Primary buttons, active tab, links, progress bars, and all text on cream */
+  --accent-ink:  #ece2d0;  /* text on navy */
+  --on-dominant: #ffffff;  /* small text on taupe (4.7:1). Cream on taupe only for large type (45px title) */
+  --ink:      var(--accent);
+  --ink-soft: color-mix(in srgb, var(--accent) 72%, var(--paper));  /* 4.5:1 on cream */
+  --rule:     color-mix(in srgb, var(--accent) 18%, var(--paper));
+  --wash:     color-mix(in srgb, var(--accent) 6%,  var(--paper));
+  --field:    color-mix(in srgb, var(--paper) 45%, white);           /* input backgrounds */
 }
 ```
 
-**Status is the only exception.** Status colours appear only on status marks (dot, pill, bar, error text), never as backgrounds of whole sections or on buttons:
-`--fail: #c8321f`, `--done: var(--dominant)` (success is shown by the dominant colour plus a ✓, not green).
+**Contrast rules:** navy on cream is 9.5:1 (use freely). Cream on taupe is 3.7:1, so it's for large type only. Navy on taupe is 2.6:1: **never put navy text directly on taupe.** Anything readable sits on a cream panel, a navy button, or uses white.
 
-**Platform brand colours** (`--yt --fb --ig --tt`) appear only inside the small platform badge. Nowhere else.
+**Status is the only exception.** Status colours appear only on status marks (dot, pill, bar, error text):
+`--fail: #a8281a` (5.5:1 on cream). Success is navy plus a ✓.
 
-**Banned:** purple or indigo anything, gradients on white or light backgrounds, a second accent, pure `#fff` page backgrounds.
+**Platform brand colours** (`--yt --fb --ig --tt`) appear only inside the small platform badge.
+
+**Banned:** purple or indigo gradients, gradients on light backgrounds, any colour not listed here.
 
 ## 3. Spacing and type scale
 
@@ -76,7 +78,8 @@ Micro and Text sit together as the small tier. The jump from Text to Display is 
 
 - **Radius:** 0 on structural blocks (sections, header, lists). 8px on inputs and buttons. 999px only for status pills and the toggle.
 - **Depth comes from rules and colour fields, not shadows.** Use a 1px `--rule` line between list rows. The dominant-colour header band is the only filled block. The only shadow allowed is on the floating toast.
-- **Layout:** left-aligned, on an asymmetric two-column grid on desktop (composer on the left, about 60%; queue on the right, about 40%), stacking to one column under 900px. The page title is left-aligned in the header band.
+- **Layout:** taupe page; content lives in square-cornered cream panels (`.panel`). Left-aligned. The Post tab uses an asymmetric two-column grid on desktop (composer about 60%, channels and posts about 40%), stacking to one column under 900px.
+- **Navigation:** button-style tabs under the title (`.tab`, `.tab.active`): Post, Workflows, Videos, Release notes. The active tab is navy.
 - **Channels** are a vertical list (one row per platform: badge, name, account, action), not tiles.
 
 ## 5. Components: reuse these, never hand-roll new ones
@@ -95,6 +98,8 @@ shadcn/ui is not available here. These are the repo's primitives, with their sha
 | Progress (`Progress`) | `.progress > .bar` | Upload and per-channel progress |
 | Dropzone | `.drop`, `.drop-empty`, `.file-meta`, `.clear`; `wireDrop()` in `public/app.js` | Video and thumbnail inputs |
 | Disclosure (`Collapsible`) | `<details class="options">` | Visibility options |
+| Tabs (`Tabs`) | `.tabs`, `.tab`, `.tab.active`; `showTab()` in `public/app.js` | Top navigation, driven by the URL hash |
+| Panel (`Card`, flat) | `.panel` in `public/styles.css` | Every content section. Square corners, no shadow |
 | Toast (`Sonner`) | `#toast`, `.toast`, `.toast.bad`; `toast(msg, bad)` in `public/app.js` | All transient feedback |
 | Connection row | `renderConnections()` in `public/app.js` (moves from `.conn` tile to a list row) | Channels list |
 | Post row | `loadPosts()` in `public/app.js` → `.post`, `.results`, `.res`, `.notes` | Queue / history |
@@ -113,6 +118,8 @@ JS helpers to reuse: `api()`, `esc()`, `badge()`, `toast()`, `fmtTime()`, `fmtSi
 - Any font or colour not declared in sections 1–2.
 
 ## 7. Before shipping any UI change
+
+0. Add an entry to `public/releases.json` (newest first).
 
 1. Only tokens from sections 2–3 are used. Grep for hex codes outside `:root`.
 2. Every spacing value is a multiple of 8.

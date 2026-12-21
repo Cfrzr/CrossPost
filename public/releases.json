@@ -1,0 +1,98 @@
+[
+  {
+    "version": "1.9",
+    "date": "2026-12-20",
+    "title": "New look, Workflows tab and release notes",
+    "notes": [
+      "New colour scheme: taupe, cream and navy.",
+      "The menu is now a row of buttons: Post, Workflows, Videos and Release notes.",
+      "Workflows moved to their own tab.",
+      "This Release notes tab: a dot appears on it when there's something new."
+    ]
+  },
+  {
+    "version": "1.8",
+    "date": "2026-12-20",
+    "title": "Scan my channels",
+    "notes": [
+      "\"Scan my channels\" reads your past posts on TikTok, YouTube, Facebook and Instagram and matches the same video across them by caption and date.",
+      "Matched videos are protected from being posted again by workflows.",
+      "Mark posted / Not posted on any platform in the Videos tab, with an optional date and link. Rescans keep your changes."
+    ]
+  },
+  {
+    "version": "1.7",
+    "date": "2026-12-20",
+    "title": "Videos tab",
+    "notes": [
+      "One row per video showing which platforms it's on, when it went out and a link to each post.",
+      "Search, plus filters like \"Not on Instagram\".",
+      "History is kept even if you remove a post from the Posts list."
+    ]
+  },
+  {
+    "version": "1.6",
+    "date": "2026-12-20",
+    "title": "Workflows: automatic cross-posting from TikTok",
+    "notes": [
+      "Post on TikTok as usual; workflows check every 5 minutes and cross-post to YouTube, Facebook and Instagram.",
+      "Past videos (backlog) go out oldest first, up to 5 a day (adjustable).",
+      "The same video is never posted twice to the same platform, including manual uploads."
+    ]
+  },
+  {
+    "version": "1.5",
+    "date": "2026-12-20",
+    "title": "Better fit on phones",
+    "notes": [
+      "Safe spacing around the notch, rounded corners and home bar.",
+      "Long file names and errors wrap instead of running off screen."
+    ]
+  },
+  {
+    "version": "1.4",
+    "date": "2026-12-20",
+    "title": "Home screen app",
+    "notes": [
+      "Add Crosspost to your home screen: it opens full screen with its own icon.",
+      "Android: share a video from your gallery straight to Crosspost."
+    ]
+  },
+  {
+    "version": "1.3",
+    "date": "2026-12-20",
+    "title": "Separate logins",
+    "notes": [
+      "Each person signs in with their own username and password and sees only their own channels and posts.",
+      "Account panel: change your password; the admin can add and remove people."
+    ]
+  },
+  {
+    "version": "1.2",
+    "date": "2026-12-20",
+    "title": "Redesign and live progress",
+    "notes": [
+      "New layout with the post form on the left and channels and posts on the right.",
+      "Live progress for each platform: uploading, processing, publishing, posted.",
+      "Failures explain what went wrong in plain words, with a Retry button."
+    ]
+  },
+  {
+    "version": "1.1",
+    "date": "2026-12-20",
+    "title": "Online",
+    "notes": [
+      "Runs online 24/7, so scheduled posts go out with your computer off.",
+      "Password login, plus public privacy and terms pages for the platform portals."
+    ]
+  },
+  {
+    "version": "1.0",
+    "date": "2026-12-20",
+    "title": "First version",
+    "notes": [
+      "Post one video with a thumbnail, title and caption to YouTube, Facebook, Instagram and TikTok at once.",
+      "Schedule posts for later."
+    ]
+  }
+]

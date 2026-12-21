@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200;12..96,800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#17362e" />
+  <meta name="theme-color" content="#7a7266" />
   <link rel="icon" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -35,7 +35,9 @@
   <nav class="tabs" aria-label="Sections">
     <div class="tabs-inner">
       <a class="tab" href="#post" data-tab="post">Post</a>
+      <a class="tab" href="#workflows" data-tab="workflows">Workflows</a>
       <a class="tab" href="#videos" data-tab="videos">Videos</a>
+      <a class="tab" href="#releases" data-tab="releases">Release notes<span class="new-dot" id="relDot" hidden></span></a>
     </div>
   </nav>
 
@@ -44,7 +46,7 @@
   <main class="layout" id="postView">
     <!-- LEFT: composer -->
     <section class="col">
-      <form id="composer" autocomplete="off">
+      <form id="composer" class="panel" autocomplete="off">
         <div class="section-head"><h2 class="micro">New post</h2></div>
 
         <div class="media-row">
@@ -125,53 +127,11 @@
         </div>
       </form>
 
-      <section id="workflowsSection">
-        <div class="section-head"><h2 class="micro">Workflows</h2><span class="mono" id="wfSummary"></span></div>
-        <p class="mono wf-intro">Post on TikTok as usual. Workflows check your TikTok every 5 minutes and cross-post new or past videos automatically. The same video is never posted twice to a platform.</p>
-        <div id="workflows"></div>
-
-        <details class="options" id="newWorkflow">
-          <summary>New workflow</summary>
-          <form id="wfForm" class="wf-form" autocomplete="off">
-            <div class="field">
-              <span>From</span>
-              <div id="wfSource" class="mono"></div>
-            </div>
-            <div class="field">
-              <span>Post to</span>
-              <div id="wfDests" class="chips"></div>
-            </div>
-            <div class="field">
-              <span>Which videos</span>
-              <div class="radios">
-                <label><input type="radio" name="wfMode" value="new" checked /> New videos, as I post them</label>
-                <label><input type="radio" name="wfMode" value="backlog" /> My past videos (backlog)</label>
-                <label><input type="radio" name="wfMode" value="both" /> Both</label>
-              </div>
-            </div>
-            <div class="options-grid">
-              <label>Past videos per day <input type="number" id="wfDaily" min="1" max="20" value="5" style="width:80px" /></label>
-              <label>YouTube
-                <select id="wfYtPrivacy">
-                  <option value="public">Public</option>
-                  <option value="unlisted">Unlisted</option>
-                  <option value="private">Private</option>
-                </select>
-              </label>
-            </div>
-            <label class="field" style="margin-top:var(--s3)">
-              <span>Name <em>optional</em></span>
-              <input id="wfName" maxlength="60" placeholder="e.g. TikTok to everything" />
-            </label>
-            <div><button type="submit" class="primary" id="wfCreate">Create workflow</button></div>
-          </form>
-        </details>
-      </section>
     </section>
 
     <!-- RIGHT: channels + posts -->
     <aside class="col">
-      <section id="accountPanel" hidden>
+      <section id="accountPanel" class="panel" hidden>
         <div class="section-head"><h2 class="micro">Account</h2><button class="link" type="button" id="accountClose">Close</button></div>
         <form id="pwForm" class="stack">
           <p class="name">Change your password</p>
@@ -192,7 +152,7 @@
         </div>
       </section>
 
-      <section>
+      <section class="panel">
         <div class="section-head"><h2 class="micro">Channels</h2></div>
         <ul class="list" id="connections"></ul>
         <div class="page-picker" id="pagePicker" hidden>
@@ -201,14 +161,60 @@
         </div>
       </section>
 
-      <section>
+      <section class="panel">
         <div class="section-head"><h2 class="micro">Posts</h2><span class="mono" id="postsSummary"></span></div>
         <div id="posts"></div>
       </section>
     </aside>
   </main>
 
-  <main class="videos-view" id="videosView" hidden>
+  <main class="page" id="workflowsView" hidden>
+    <section id="workflowsSection" class="panel">
+      <div class="section-head"><h2 class="micro">Workflows</h2><span class="mono" id="wfSummary"></span></div>
+      <p class="mono wf-intro">Post on TikTok as usual. Workflows check your TikTok every 5 minutes and cross-post new or past videos automatically. The same video is never posted twice to a platform.</p>
+      <div id="workflows"></div>
+
+      <details class="options" id="newWorkflow">
+        <summary>New workflow</summary>
+        <form id="wfForm" class="wf-form" autocomplete="off">
+          <div class="field">
+            <span>From</span>
+            <div id="wfSource" class="mono"></div>
+          </div>
+          <div class="field">
+            <span>Post to</span>
+            <div id="wfDests" class="chips"></div>
+          </div>
+          <div class="field">
+            <span>Which videos</span>
+            <div class="radios">
+              <label><input type="radio" name="wfMode" value="new" checked /> New videos, as I post them</label>
+              <label><input type="radio" name="wfMode" value="backlog" /> My past videos (backlog)</label>
+              <label><input type="radio" name="wfMode" value="both" /> Both</label>
+            </div>
+          </div>
+          <div class="options-grid">
+            <label>Past videos per day <input type="number" id="wfDaily" min="1" max="20" value="5" style="width:80px" /></label>
+            <label>YouTube
+              <select id="wfYtPrivacy">
+                <option value="public">Public</option>
+                <option value="unlisted">Unlisted</option>
+                <option value="private">Private</option>
+              </select>
+            </label>
+          </div>
+          <label class="field" style="margin-top:var(--s3)">
+            <span>Name <em>optional</em></span>
+            <input id="wfName" maxlength="60" placeholder="e.g. TikTok to everything" />
+          </label>
+          <div><button type="submit" class="primary" id="wfCreate">Create workflow</button></div>
+        </form>
+      </details>
+    </section>
+  </main>
+
+  <main class="page" id="videosView" hidden>
+   <section class="panel videos-view">
     <div class="section-head"><h2 class="micro">Videos</h2><span class="mono" id="videosSummary"></span></div>
     <div class="scan-bar">
       <button class="primary" id="scanBtn" type="button">Scan my channels</button>
@@ -228,6 +234,14 @@
       </select>
     </div>
     <div class="vtable" id="videoTable"></div>
+   </section>
+  </main>
+
+  <main class="page" id="releasesView" hidden>
+    <section class="panel">
+      <div class="section-head"><h2 class="micro">Release notes</h2><span class="mono" id="relSummary"></span></div>
+      <div id="releaseList"></div>
+    </section>
   </main>
 
   <script src="/app.js"></script>

@@ -484,12 +484,36 @@ $('workflows').addEventListener('click', async (e) => {
 });
 
 // ---------- Tabs ----------
+const TABS = ['post', 'workflows', 'videos', 'releases'];
 function showTab() {
-  const tab = location.hash === '#videos' ? 'videos' : 'post';
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
-  $('postView').hidden = tab !== 'post';
-  $('videosView').hidden = tab !== 'videos';
+  const wanted = location.hash.slice(1);
+  const tab = TABS.includes(wanted) ? wanted : 'post';
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.tab === tab);
+    t.toggleAttribute('aria-current', t.dataset.tab === tab);
+  });
+  for (const t of TABS) $(t + 'View').hidden = t !== tab;
   if (tab === 'videos') loadVideos();
+  if (tab === 'workflows') loadWorkflows();
+  if (tab === 'releases') loadReleases(true);
+  window.scrollTo(0, 0);
+}
+
+// ---------- Release notes ----------
+let releases = null;
+async function loadReleases(viewing = false) {
+  if (!releases) {
+    try { releases = await api('/releases.json'); } catch { return; }
+    $('releaseList').innerHTML = releases.map((r) => `<article class="release">
+      <div><div class="ver">${esc(r.version)}</div><div class="mono">${new Date(r.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</div></div>
+      <div><h3>${esc(r.title)}</h3><ul>${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>
+    </article>`).join('');
+    $('relSummary').textContent = `Version ${releases[0].version}`;
+  }
+  const latest = releases[0].version;
+  if (viewing) { try { localStorage.setItem('crosspost.seenRelease', latest); } catch {} }
+  let seen = null; try { seen = localStorage.getItem('crosspost.seenRelease'); } catch {}
+  $('relDot').hidden = seen === latest;
 }
 window.addEventListener('hashchange', showTab);
 
@@ -697,5 +721,6 @@ async function receiveSharedVideo() {
 loadStatus().catch((e) => toast(e.message, true));
 loadPosts();
 loadWorkflows();
+loadReleases();
 showTab();
 receiveSharedVideo();
