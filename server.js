@@ -10,6 +10,7 @@ const youtube = require('./lib/youtube');
 const meta = require('./lib/meta');
 const tiktok = require('./lib/tiktok');
 const auth = require('./lib/auth');
+const { explain } = require('./lib/explain');
 
 const PORT = process.env.PORT || 3000;
 const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
@@ -225,14 +226,22 @@ async function runPost(post) {
   await Promise.all(post.channels.map(async (ch) => {
     const r = post.results[ch];
     if (r.status === 'done') return;
-    Object.assign(r, { status: 'posting', error: null, warning: null });
+    Object.assign(r, { status: 'posting', stage: 'uploading', progress: 0, error: null, detail: null, warning: null, failedAt: null });
     save();
+    // Live progress: kept in memory (the posts API reads it directly); saved to disk only on stage changes.
+    const report = (stage, progress = null) => {
+      const changed = stage !== r.stage;
+      r.stage = stage;
+      r.progress = progress == null ? null : Math.max(0, Math.min(100, Math.round(progress)));
+      if (changed) save();
+    };
     try {
-      const out = await channels[ch].publish(post);
-      Object.assign(r, { status: 'done', url: out.url || null, id: out.id || null, warning: out.warning || null, at: new Date().toISOString() });
+      const out = await channels[ch].publish(post, report);
+      Object.assign(r, { status: 'done', stage: 'done', progress: 100, url: out.url || null, id: out.id || null, warning: out.warning || null, at: new Date().toISOString() });
     } catch (e) {
       console.error(`[post ${post.id} → ${ch}]`, e);
-      Object.assign(r, { status: 'failed', error: e.message });
+      const { reason, detail } = explain(e.message);
+      Object.assign(r, { status: 'failed', failedStage: r.stage, error: reason, detail, failedAt: new Date().toISOString() });
     }
     save();
   }));
@@ -251,7 +260,7 @@ async function runPost(post) {
 for (const post of state.posts) {
   if (post.status === 'posting' || post.status === 'queued') {
     for (const r of Object.values(post.results)) {
-      if (r.status === 'posting' || r.status === 'pending') Object.assign(r, { status: 'failed', error: 'Interrupted — the app was closed while posting' });
+      if (r.status === 'posting' || r.status === 'pending') Object.assign(r, { status: 'failed', failedStage: r.stage || null, error: explain('Interrupted').reason, detail: 'Interrupted: the app restarted while posting' });
     }
     post.status = Object.values(post.results).some((r) => r.status === 'done') ? 'partial' : 'failed';
   }

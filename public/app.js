@@ -6,7 +6,7 @@ const CHANNELS = {
 };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const badge = (ch) => `<span class="badge b-${ch}">${CHANNELS[ch].short}</span>`;
+const badge = (ch, size = '') => `<span class="badge ${size} b-${ch}">${CHANNELS[ch].short}</span>`;
 
 let status = null;
 let videoFile = null;
@@ -32,7 +32,7 @@ async function api(path, opts = {}) {
   return body;
 }
 
-// ---------- Connections ----------
+// ---------- Channels ----------
 async function loadStatus() {
   status = await api('/api/status');
   $('logoutForm').hidden = !status.passwordProtected;
@@ -45,27 +45,29 @@ function renderConnections() {
   const metaConn = connections.meta;
   const page = metaConn?.pages.find((p) => p.id === metaConn.selectedPageId);
 
-  const tile = (ch) => {
+  $('connections').innerHTML = Object.keys(CHANNELS).map((ch) => {
     const prov = CHANNELS[ch].provider;
     const conn = connections[prov];
     let acct = 'Not connected';
-    if (ch === 'youtube' || ch === 'tiktok') acct = conn ? conn.account : acct;
+    if ((ch === 'youtube' || ch === 'tiktok') && conn) acct = conn.account;
     if (ch === 'facebook' && page) acct = page.name;
-    if (ch === 'instagram' && metaConn) acct = page?.ig ? '@' + page.ig : 'No IG linked to this Page';
+    if (ch === 'instagram' && metaConn) acct = page?.ig ? '@' + page.ig : 'No Instagram linked to this Page';
 
-    let btn;
-    if (!configured[prov]) btn = `<button disabled title="Add keys to .env">Needs setup</button>`;
-    else if (conn) btn = `<button data-disconnect="${prov}">Disconnect</button>`;
-    else btn = `<a class="btn" href="/auth/${prov}">Connect</a>`;
-    if (ch === 'instagram' && configured.meta) btn = conn ? `<button disabled>Uses Facebook login</button>` : `<a class="btn" href="/auth/meta">Connect</a>`;
+    let action;
+    if (!configured[prov]) action = `<button class="small" disabled title="Add keys in Railway Variables">Needs setup</button>`;
+    else if (ch === 'instagram') action = conn ? `<span class="mono">via Facebook</span>` : `<a class="btn small" href="/auth/meta">Connect</a>`;
+    else if (conn) action = `<button class="small" data-disconnect="${prov}">Disconnect</button>`;
+    else action = `<a class="btn small" href="/auth/${prov}">Connect</a>`;
 
-    return `<div class="conn ${ready[ch] ? 'on' : ''}">
-      <div class="conn-top">${badge(ch)} ${CHANNELS[ch].label} <span class="dot" style="margin-left:auto"></span></div>
-      <div class="conn-acct" title="${esc(acct)}">${esc(acct)}</div>
-      ${btn}
-    </div>`;
-  };
-  $('connections').innerHTML = Object.keys(CHANNELS).map(tile).join('');
+    return `<li class="${ready[ch] ? 'on' : ''}">
+      ${badge(ch)}
+      <div class="grow">
+        <div class="name"><span class="dot"></span>${CHANNELS[ch].label}</div>
+        <div class="acct" title="${esc(acct)}">${esc(acct)}</div>
+      </div>
+      ${action}
+    </li>`;
+  }).join('');
 
   const picker = $('pagePicker');
   if (metaConn && metaConn.pages.length > 1) {
@@ -93,7 +95,7 @@ function renderTargets() {
     const ok = status.ready[ch];
     const on = ok && selected.has(ch);
     return `<label class="chip ${on ? 'checked' : ''} ${ok ? '' : 'disabled'}" title="${ok ? '' : 'Connect this channel first'}">
-      <input type="checkbox" value="${ch}" ${on ? 'checked' : ''} ${ok ? '' : 'disabled'} /> ${badge(ch)} ${CHANNELS[ch].label}
+      <input type="checkbox" value="${ch}" ${on ? 'checked' : ''} ${ok ? '' : 'disabled'} /> ${badge(ch, 'sm')} ${CHANNELS[ch].label}
     </label>`;
   }).join('');
 }
@@ -106,7 +108,7 @@ $('targets').addEventListener('change', (e) => {
 });
 
 // ---------- File pickers ----------
-function fmtSize(b) { return b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB'; }
+function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB'; }
 
 function setVideo(file) {
   if (!file || !file.type.startsWith('video/')) return toast('That doesn’t look like a video file', true);
@@ -141,14 +143,13 @@ wireDrop($('videoDrop'), $('videoInput'), setVideo);
 wireDrop($('thumbDrop'), $('thumbInput'), setThumb);
 $('thumbClear').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setThumb(null); });
 
-// ---------- Caption counter ----------
 $('description').addEventListener('input', () => {
   const n = $('description').value.length;
   $('count').textContent = `${n} / 2200`;
   $('count').classList.toggle('over', n > 2200);
 });
 
-// ---------- Schedule toggle ----------
+// ---------- Schedule ----------
 function defaultScheduleValue() {
   const d = new Date(Date.now() + 60 * 60 * 1000);
   d.setMinutes(0, 0, 0);
@@ -162,14 +163,22 @@ $('scheduleToggle').addEventListener('change', (e) => {
   $('submitBtn').textContent = on ? 'Schedule' : 'Post now';
 });
 
-// ---------- Submit ----------
+// ---------- Submit with live upload progress ----------
+function showUpload(pct, detail, state = '') {
+  $('uploadStatus').hidden = false;
+  $('uploadPct').textContent = Math.round(pct) + '%';
+  $('uploadDetail').textContent = detail;
+  $('uploadBar').style.width = pct + '%';
+  $('uploadBar').parentElement.className = 'progress ' + state;
+}
+
 $('composer').addEventListener('submit', (e) => {
   e.preventDefault();
   const targets = [...selected].filter((c) => status.ready[c]);
   if (!videoFile) return toast('Add a video first', true);
   if (!targets.length) return toast('Pick at least one channel', true);
   if (targets.includes('youtube') && !$('title').value.trim() && !$('description').value.trim()) {
-    return toast('YouTube needs a title (or at least a description)', true);
+    return toast('YouTube needs a title (or at least a caption)', true);
   }
 
   const fd = new FormData();
@@ -180,7 +189,8 @@ $('composer').addEventListener('submit', (e) => {
   fd.append('channels', JSON.stringify(targets));
   fd.append('youtubePrivacy', $('youtubePrivacy').value);
   fd.append('tiktokPrivacy', $('tiktokPrivacy').value);
-  if ($('scheduleToggle').checked) {
+  const scheduling = $('scheduleToggle').checked;
+  if (scheduling) {
     const when = new Date($('scheduleAt').value);
     if (isNaN(when) || when < new Date()) return toast('Pick a schedule time in the future', true);
     fd.append('scheduledAt', when.toISOString());
@@ -188,22 +198,39 @@ $('composer').addEventListener('submit', (e) => {
 
   const btn = $('submitBtn');
   btn.disabled = true;
-  $('progress').hidden = false;
+  const total = videoFile.size + (thumbFile?.size || 0);
+  const started = Date.now();
+  showUpload(0, `0 of ${fmtSize(total)}`);
+
   const xhr = new XMLHttpRequest();
   xhr.open('POST', '/api/posts');
-  xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) $('progressBar').style.width = (ev.loaded / ev.total) * 100 + '%'; };
+  xhr.upload.onprogress = (ev) => {
+    if (!ev.lengthComputable) return;
+    const secs = (Date.now() - started) / 1000;
+    const rate = ev.loaded / Math.max(secs, 0.1);
+    const left = (ev.total - ev.loaded) / Math.max(rate, 1);
+    showUpload((ev.loaded / ev.total) * 100,
+      `${fmtSize(ev.loaded)} of ${fmtSize(ev.total)} · ${fmtSize(rate)}/s · ${left > 1 ? Math.ceil(left) + 's left' : 'finishing'}`);
+  };
   xhr.onload = () => {
     btn.disabled = false;
-    $('progress').hidden = true;
-    $('progressBar').style.width = '0';
     let body = {};
     try { body = JSON.parse(xhr.responseText); } catch {}
-    if (xhr.status >= 400) return toast(body.error || 'Upload failed', true);
-    toast($('scheduleToggle').checked ? 'Scheduled ✓' : 'Posting to your channels…');
+    if (xhr.status === 401) return (location.href = '/login.html');
+    if (xhr.status >= 400) {
+      showUpload(100, `Upload rejected: ${body.error || 'HTTP ' + xhr.status}`, 'failed');
+      return toast(body.error || 'Upload failed', true);
+    }
+    showUpload(100, scheduling ? 'Saved. It will post at the scheduled time.' : 'Received. Posting to each channel; follow it under Posts.', 'done');
+    setTimeout(() => ($('uploadStatus').hidden = true), 6000);
     resetComposer();
     loadPosts();
   };
-  xhr.onerror = () => { btn.disabled = false; $('progress').hidden = true; toast('Upload failed — is the app still running?', true); };
+  xhr.onerror = () => {
+    btn.disabled = false;
+    showUpload(0, 'Upload failed: connection lost. Check your internet and try again.', 'failed');
+    toast('Upload failed', true);
+  };
   xhr.send(fd);
 });
 
@@ -222,48 +249,85 @@ function resetComposer() {
   $('scheduleToggle').dispatchEvent(new Event('change'));
 }
 
-// ---------- Posts list ----------
+// ---------- Posts with per-channel progress ----------
 const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const STATUS_LABEL = { scheduled: 'Scheduled', queued: 'Queued', posting: 'Posting', done: 'Posted', partial: 'Partly posted', failed: 'Failed' };
+const STAGE_LABEL = { uploading: 'Uploading', processing: 'Processing', publishing: 'Publishing', done: 'Posted' };
 
-async function loadPosts() {
-  const posts = await api('/api/posts');
-  if (!posts.length) {
-    $('posts').innerHTML = `<div class="empty">Nothing yet — your posts and schedule will show up here.</div>`;
-    return;
-  }
-  $('posts').innerHTML = posts.map((p) => {
-    const when = p.status === 'scheduled' ? `Goes out ${fmtTime(p.scheduledAt)}`
-      : p.finishedAt ? `Finished ${fmtTime(p.finishedAt)}` : `Started ${fmtTime(p.startedAt || p.createdAt)}`;
-    const results = p.channels.map((ch) => {
-      const r = p.results[ch];
-      const icon = r.status === 'done' ? '✓' : r.status === 'failed' ? '✕' : r.status === 'posting' ? '<span class="spin"></span>' : '•';
-      const label = r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${CHANNELS[ch].label} ↗</a>` : CHANNELS[ch].label;
-      return `<span class="res ${r.status}">${badge(ch)} ${label} ${icon}</span>`;
-    }).join('');
-    const notes = p.channels.map((ch) => {
-      const r = p.results[ch];
-      if (r.error) return `<div class="err"><b>${CHANNELS[ch].label}:</b> ${esc(r.error)}</div>`;
-      if (r.warning) return `<div class="warn"><b>${CHANNELS[ch].label}:</b> ${esc(r.warning)}</div>`;
-      return '';
-    }).join('');
-    const actions = [
-      p.status === 'scheduled' ? `<button data-act="now" data-id="${p.id}">Post now</button>` : '',
-      (p.status === 'failed' || p.status === 'partial') && p.filesKept ? `<button data-act="retry" data-id="${p.id}">Retry failed</button>` : '',
-      p.status !== 'posting' ? `<button data-act="delete" data-id="${p.id}" title="${p.status === 'scheduled' ? 'Cancel' : 'Remove from list'}">${p.status === 'scheduled' ? 'Cancel' : 'Remove'}</button>` : '',
-    ].join('');
-    return `<div class="post">
-      <div class="post-head">
-        <div>
-          <div class="post-title">${esc(p.title || p.description.split('\n')[0] || p.videoName)}<span class="status-pill st-${p.status}">${STATUS_LABEL[p.status] || p.status}</span></div>
-          <div class="post-when">${when}</div>
-        </div>
-        <div class="post-actions">${actions}</div>
-      </div>
-      <div class="results">${results}</div>
-      ${notes ? `<div class="notes">${notes}</div>` : ''}
+function stageRow(ch, r, post) {
+  const name = CHANNELS[ch].label;
+  if (r.status === 'done') {
+    return `<div class="stage">
+      ${badge(ch, 'sm')}
+      <div class="label"><b>${name}</b><span>Posted ✓ ${r.url ? `· <a href="${esc(r.url)}" target="_blank" rel="noopener">view</a>` : ''}</span></div>
+      <span class="pct">100%</span>
+      <div class="progress done"><div class="bar" style="width:100%"></div></div>
+      ${r.warning ? `<div class="note">${esc(r.warning)}</div>` : ''}
     </div>`;
-  }).join('');
+  }
+  if (r.status === 'failed') {
+    const where = r.failedStage && STAGE_LABEL[r.failedStage] ? ` while ${STAGE_LABEL[r.failedStage].toLowerCase()}` : '';
+    return `<div class="stage failed">
+      ${badge(ch, 'sm')}
+      <div class="label"><b>${name}</b><span>Failed${where}</span></div>
+      <span class="pct">✕</span>
+      <div class="why">
+        <p>${esc(r.error || 'Unknown error')}</p>
+        ${r.detail ? `<details><summary>Platform's message</summary><pre>${esc(r.detail)}</pre></details>` : ''}
+      </div>
+    </div>`;
+  }
+  if (r.status === 'posting') {
+    const pct = r.progress;
+    const known = typeof pct === 'number';
+    return `<div class="stage">
+      ${badge(ch, 'sm')}
+      <div class="label"><b>${name}</b><span>${STAGE_LABEL[r.stage] || 'Working'}…</span></div>
+      <span class="pct">${known ? pct + '%' : '<span class="spin"></span>'}</span>
+      <div class="progress ${known ? '' : 'indeterminate'}"><div class="bar"${known ? ` style="width:${pct}%"` : ''}></div></div>
+    </div>`;
+  }
+  return `<div class="stage">
+    ${badge(ch, 'sm')}
+    <div class="label"><b>${name}</b><span>${post.status === 'scheduled' ? 'Waiting for scheduled time' : 'Waiting'}</span></div>
+    <span class="pct">·</span>
+  </div>`;
+}
+
+let pollTimer;
+async function loadPosts() {
+  let posts;
+  try { posts = await api('/api/posts'); } catch { return; }
+  const failed = posts.filter((p) => p.status === 'failed' || p.status === 'partial').length;
+  const active = posts.some((p) => p.status === 'posting' || p.status === 'queued');
+  $('postsSummary').textContent = posts.length ? `${posts.length} total${failed ? ` · ${failed} with failures` : ''}` : '';
+
+  if (!posts.length) {
+    $('posts').innerHTML = `<p class="empty">Nothing yet. Your posts and schedule appear here.</p>`;
+  } else {
+    $('posts').innerHTML = posts.map((p) => {
+      const when = p.status === 'scheduled' ? `Goes out ${fmtTime(p.scheduledAt)}`
+        : p.finishedAt ? `Finished ${fmtTime(p.finishedAt)}` : `Started ${fmtTime(p.startedAt || p.createdAt)}`;
+      const actions = [
+        p.status === 'scheduled' ? `<button class="small" data-act="now" data-id="${p.id}">Post now</button>` : '',
+        (p.status === 'failed' || p.status === 'partial') && p.filesKept ? `<button class="small" data-act="retry" data-id="${p.id}">Retry failed</button>` : '',
+        p.status !== 'posting' ? `<button class="small" data-act="delete" data-id="${p.id}">${p.status === 'scheduled' ? 'Cancel' : 'Remove'}</button>` : '',
+      ].join('');
+      return `<article class="post">
+        <div class="post-head">
+          <div>
+            <div class="post-title">${esc(p.title || p.description.split('\n')[0] || p.videoName)}<span class="pill st-${p.status}">${STATUS_LABEL[p.status] || p.status}</span></div>
+            <div class="mono">${when}</div>
+          </div>
+          <div class="post-actions">${actions}</div>
+        </div>
+        <div class="stages">${p.channels.map((ch) => stageRow(ch, p.results[ch], p)).join('')}</div>
+      </article>`;
+    }).join('');
+  }
+  // Poll fast while something is posting, slowly otherwise.
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(loadPosts, active ? 1500 : 8000);
 }
 
 $('posts').addEventListener('click', async (e) => {
@@ -290,4 +354,3 @@ $('posts').addEventListener('click', async (e) => {
 
 loadStatus().catch((e) => toast(e.message, true));
 loadPosts();
-setInterval(loadPosts, 5000);

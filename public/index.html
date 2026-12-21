@@ -5,55 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Crosspost</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200;12..96,800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="top">
-    <div class="brand"><span class="logo">⇉</span> Crosspost</div>
-    <div class="sub">One upload. Every channel.</div>
-    <form method="POST" action="/logout" id="logoutForm" class="logout" hidden><button class="link" type="submit">Sign out</button></form>
+  <header class="band">
+    <div class="band-inner">
+      <div>
+        <h1 class="display">Crosspost</h1>
+        <p class="micro">One upload · every channel</p>
+      </div>
+      <form method="POST" action="/logout" id="logoutForm" hidden><button class="link" type="submit">Sign out</button></form>
+    </div>
   </header>
 
   <div id="toast" class="toast" hidden></div>
 
-  <main>
-    <!-- Connections -->
-    <section class="card">
-      <div class="card-head">
-        <h2>Channels</h2>
-      </div>
-      <div id="connections" class="connections"></div>
-      <div id="pagePicker" class="page-picker" hidden>
-        <label>Facebook Page <select id="pageSelect"></select></label>
-      </div>
-    </section>
-
-    <!-- Composer -->
-    <section class="card">
-      <div class="card-head"><h2>New post</h2></div>
+  <main class="layout">
+    <!-- LEFT: composer -->
+    <section class="col">
       <form id="composer" autocomplete="off">
+        <div class="section-head"><h2 class="micro">New post</h2></div>
+
         <div class="media-row">
           <label class="drop" id="videoDrop">
             <input type="file" id="videoInput" accept="video/mp4,video/quicktime,video/webm,video/*" hidden />
             <div class="drop-empty">
-              <div class="drop-icon">▶</div>
               <strong>Drop your video</strong>
-              <span>or click to browse · MP4 / MOV</span>
+              <span class="mono">or click to browse · MP4 / MOV</span>
             </div>
             <video id="videoPreview" muted playsinline hidden></video>
             <div class="file-meta" id="videoMeta" hidden></div>
           </label>
-
-          <label class="drop thumb" id="thumbDrop">
+          <label class="drop" id="thumbDrop">
             <input type="file" id="thumbInput" accept="image/png,image/jpeg" hidden />
             <div class="drop-empty">
-              <div class="drop-icon">▣</div>
               <strong>Thumbnail</strong>
-              <span>optional · PNG / JPG</span>
+              <span class="mono">optional · PNG / JPG</span>
             </div>
             <img id="thumbPreview" alt="" hidden />
-            <button type="button" class="clear" id="thumbClear" hidden title="Remove thumbnail">×</button>
+            <button type="button" class="clear" id="thumbClear" hidden aria-label="Remove thumbnail">×</button>
           </label>
         </div>
 
@@ -63,17 +55,17 @@
         </label>
 
         <label class="field">
-          <span>Description / caption <em id="count">0 / 2200</em></span>
-          <textarea id="description" rows="5" placeholder="Write your caption, hashtags, links…"></textarea>
+          <span>Caption <em id="count">0 / 2200</em></span>
+          <textarea id="description" rows="5" placeholder="Caption, hashtags, links…"></textarea>
         </label>
 
         <div class="field">
           <span>Post to</span>
-          <div id="targets" class="targets"></div>
+          <div id="targets" class="chips"></div>
         </div>
 
         <details class="options">
-          <summary>Visibility options</summary>
+          <summary>Visibility</summary>
           <div class="options-grid">
             <label>YouTube
               <select id="youtubePrivacy">
@@ -98,21 +90,39 @@
             <label class="switch">
               <input type="checkbox" id="scheduleToggle" />
               <span class="slider"></span>
-              <span class="switch-label">Schedule</span>
+              <span>Schedule</span>
             </label>
             <input type="datetime-local" id="scheduleAt" hidden />
           </div>
           <button type="submit" class="primary" id="submitBtn">Post now</button>
         </div>
-        <div class="progress" id="progress" hidden><div class="bar" id="progressBar"></div></div>
+
+        <div class="upload-status" id="uploadStatus" hidden>
+          <div class="row">
+            <span class="display thin" id="uploadPct">0%</span>
+            <span class="mono" id="uploadDetail">Sending video to Crosspost…</span>
+          </div>
+          <div class="progress"><div class="bar" id="uploadBar"></div></div>
+        </div>
       </form>
     </section>
 
-    <!-- Queue -->
-    <section class="card">
-      <div class="card-head"><h2>Posts</h2></div>
-      <div id="posts" class="posts"></div>
-    </section>
+    <!-- RIGHT: channels + posts -->
+    <aside class="col">
+      <section>
+        <div class="section-head"><h2 class="micro">Channels</h2></div>
+        <ul class="list" id="connections"></ul>
+        <div class="page-picker" id="pagePicker" hidden>
+          <span class="mono">Facebook Page</span>
+          <select id="pageSelect"></select>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-head"><h2 class="micro">Posts</h2><span class="mono" id="postsSummary"></span></div>
+        <div id="posts"></div>
+      </section>
+    </aside>
   </main>
 
   <script src="/app.js"></script>

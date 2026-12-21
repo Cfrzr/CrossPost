@@ -5,26 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Sign in · Crosspost</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200;12..96,800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
-  <style>
-    .login { max-width: 360px; margin: 12vh auto 0; padding: 0 20px; }
-    .login .card { display: grid; gap: 14px; }
-    .login .err { color: var(--bad); font-size: 14px; }
-  </style>
 </head>
 <body>
-  <div class="login">
-    <div class="brand" style="margin-bottom:18px"><span class="logo">⇉</span> Crosspost</div>
-    <form class="card" method="POST" action="/login">
+  <header class="band">
+    <div class="band-inner">
+      <div>
+        <h1 class="display">Crosspost</h1>
+        <p class="micro">One upload · every channel</p>
+      </div>
+    </div>
+  </header>
+  <main class="login">
+    <h2 class="micro">Sign in</h2>
+    <form method="POST" action="/login">
       <label class="field" style="margin:0">
         <span>Password</span>
         <input type="password" name="password" autofocus required autocomplete="current-password" />
       </label>
-      <div class="err" id="err" hidden>Wrong password — try again.</div>
+      <div class="err" id="err" hidden>Wrong password. Try again.</div>
       <button class="primary" type="submit">Sign in</button>
     </form>
-  </div>
+  </main>
   <script>
     if (new URLSearchParams(location.search).get('error')) document.getElementById('err').hidden = false;
   </script>
