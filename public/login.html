@@ -20,33 +20,46 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="band">
-    <div class="band-inner">
-      <div>
-        <h1 class="display">Crosspost<span class="title-dot">.</span></h1>
-        <p class="micro">One upload · every channel</p>
-      </div>
-    </div>
-  </header>
   <main class="login">
-    <form method="POST" action="/login" class="panel">
-      <h2 class="micro">Sign in</h2>
-      <label class="field" style="margin:0">
+    <h1 class="display">Crosspost<span class="title-dot">.</span></h1>
+    <form method="POST" action="/login" class="panel" id="form">
+      <label class="field">
         <span>Username</span>
-        <input name="username" autofocus required autocomplete="username" autocapitalize="none" />
+        <input name="username" id="username" required autocomplete="username" autocapitalize="none" spellcheck="false" />
       </label>
-      <label class="field" style="margin:0">
+      <label class="field">
         <span>Password</span>
-        <input type="password" name="password" required autocomplete="current-password" />
+        <input type="password" name="password" id="password" required autocomplete="current-password" />
       </label>
-      <div class="err" id="err" hidden>Wrong username or password. Try again.</div>
+      <label class="switch">
+        <input type="checkbox" name="remember" value="1" id="remember" checked />
+        <span class="slider"></span>
+        <span>Remember me</span>
+      </label>
+      <p class="err" id="err" role="alert" hidden>Wrong username or password. Try again.</p>
       <button class="primary" type="submit">Sign in</button>
     </form>
   </main>
   <script>
+    const $ = (id) => document.getElementById(id);
     const error = new URLSearchParams(location.search).get('error');
-    if (error === 'locked') document.getElementById('err').textContent = 'Too many wrong tries. Wait 15 minutes, then try again.';
-    document.getElementById('err').hidden = !error;
+    if (error === 'locked') $('err').textContent = 'Too many wrong tries. Wait 15 minutes, then try again.';
+    $('err').hidden = !error;
+
+    // Remember me also fills in your username next time (never the password).
+    try {
+      if (localStorage.getItem('crosspost.remember') === 'off') $('remember').checked = false;
+      $('username').value = localStorage.getItem('crosspost.username') || '';
+    } catch {}
+    ($('username').value ? $('password') : $('username')).focus();
+    $('form').addEventListener('submit', () => {
+      const on = $('remember').checked;
+      try {
+        localStorage.setItem('crosspost.remember', on ? 'on' : 'off');
+        if (on) localStorage.setItem('crosspost.username', $('username').value.trim());
+        else localStorage.removeItem('crosspost.username');
+      } catch {}
+    });
   </script>
 </body>
 </html>

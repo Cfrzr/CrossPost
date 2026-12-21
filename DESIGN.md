@@ -88,7 +88,7 @@ shadcn/ui is not available here. These are the repo's primitives, with their sha
 | Button (`Button`) | `public/styles.css` → `button`, `button.primary`, `button.link`, `a.btn` | `<button class="primary">` = the one accent action per view |
 | Input / Textarea / Select (`Input`, `Textarea`, `Select`) | `public/styles.css` → `input, textarea, select` | Wrap in `.field` with a `<span>` label |
 | Field (`Label` + control) | `.field`, `.field em` (counter/hint) | `public/index.html` (Title, Description) |
-| Switch (`Switch`) | `.switch`, `.slider`, `.switch-label` | Schedule toggle in `public/index.html` |
+| Switch (`Switch`) | `.switch`, `.slider`, `.switch-label` | Schedule toggle in `public/index.html`, Remember me in `public/login.html` |
 | Toggle chip (`ToggleGroup`) | `.chip`, `.chip.checked`, `.chip.disabled`; rendered by `renderTargets()` in `public/app.js` | Channel picker |
 | Badge (`Badge`) | `badge(ch)` in `public/app.js`; `.badge.logo` (official logo files in `public/icons/brands/`, see its README) or `.badge.b-*` text fallback | The only place brand marks and colours appear. Only official, unmodified logo files: never redraw or recolour them |
 | Status pill (`Badge` variant) | `.status-pill.st-*` | Post-level status |

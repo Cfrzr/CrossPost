@@ -272,7 +272,7 @@ app.post('/api/account/password', (req, res) => {
   if (!auth.allowTry(who)) return res.status(429).json({ error: 'Too many wrong tries. Wait 15 minutes, then try again.' });
   if (!users.checkPassword(req.body.current, req.user.pass)) return res.status(400).json({ error: 'Current password is wrong' });
   auth.clearTries(who);
-  try { users.setPassword(req.user, req.body.next); auth.signIn(res, req.user); res.json({ ok: true }); } // this device stays signed in
+  try { users.setPassword(req.user, req.body.next); auth.renew(req, res); res.json({ ok: true }); } // this device stays signed in
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 

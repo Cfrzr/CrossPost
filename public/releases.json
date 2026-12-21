@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.3",
+    "date": "2026-12-21",
+    "title": "Cleaner sign-in page",
+    "notes": [
+      "The sign-in page is centred and simpler.",
+      "Remember me keeps you signed in for 30 days and fills in your username. Turn it off on a shared device, and you're signed out when the browser closes, or after a day at most."
+    ]
+  },
+  {
     "version": "2.2",
     "date": "2026-12-21",
     "title": "Steadier, safer and clearer",

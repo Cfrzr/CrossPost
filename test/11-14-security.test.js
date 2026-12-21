@@ -56,6 +56,25 @@ test('changing the password signs out other devices, but not this one', async ()
   me = fresh;
 });
 
+test('"Remember me" lasts 30 days; without it the cookie ends with the browser, or after a day', async () => {
+  const days = (r) => (Number(decodeURIComponent(r.headers.get('set-cookie')).split('.')[1]) - Date.now()) / t.day;
+  const sign = (extra) => post('/login', { username: 'cameron', password: 'new password 1', ...extra }, { 'x-real-ip': '7.7.7.7' });
+  const on = await sign({ remember: '1' }), off = await sign({});
+  assert.match(on.headers.get('set-cookie'), /Max-Age=2592000/);
+  assert.ok(days(on) > 29.9);
+  assert.doesNotMatch(off.headers.get('set-cookie'), /Max-Age/);
+  assert.ok(days(off) <= 1);
+  // Changing the password keeps the choice made on that device.
+  let current = 'new password 1';
+  for (const want of [true, false]) {
+    const cookie = (await sign({ password: current, ...(want && { remember: '1' }) })).headers.get('set-cookie').split(';')[0];
+    const next = current + 'x';
+    const changed = await post('/api/account/password', { current, next }, { cookie });
+    assert.equal(/Max-Age/.test(changed.headers.get('set-cookie')), want);
+    current = next; me = changed.headers.get('set-cookie').split(';')[0];
+  }
+});
+
 test('an admin reset signs that person out', async () => {
   const sam = await (await post('/api/users', { username: 'sam', password: 'sams password' }, { cookie: me })).json();
   const hers = (await login('sams password', '5.5.5.5', 'sam')).cookie;
