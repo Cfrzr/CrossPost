@@ -483,6 +483,63 @@ $('workflows').addEventListener('click', async (e) => {
   } catch (err) { toast(err.message, true); }
 });
 
+// ---------- Tabs ----------
+function showTab() {
+  const tab = location.hash === '#videos' ? 'videos' : 'post';
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
+  $('postView').hidden = tab !== 'post';
+  $('videosView').hidden = tab !== 'videos';
+  if (tab === 'videos') loadVideos();
+}
+window.addEventListener('hashchange', showTab);
+
+// ---------- Videos tab ----------
+const PLATFORMS = ['youtube', 'facebook', 'instagram', 'tiktok'];
+let videoCache = [];
+const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+async function loadVideos() {
+  try { videoCache = await api('/api/videos'); } catch { return; }
+  const per = Object.fromEntries(PLATFORMS.map((p) => [p, videoCache.filter((v) => v.platforms[p]).length]));
+  $('videosSummary').textContent = videoCache.length
+    ? `${videoCache.length} videos · ${PLATFORMS.filter((p) => per[p]).map((p) => `${per[p]} on ${CHANNELS[p].label}`).join(' · ')}`
+    : '';
+  renderVideos();
+}
+
+function renderVideos() {
+  const q = $('videoSearch').value.trim().toLowerCase();
+  const [kind, val] = ($('videoFilter').value || ':').split(':');
+  const rows = videoCache.filter((v) => {
+    if (q && !`${v.title} ${v.caption} ${v.fileName}`.toLowerCase().includes(q)) return false;
+    if (kind === 'missing' && v.platforms[val]) return false;
+    if (kind === 'from' && v.source?.type !== val) return false;
+    return true;
+  });
+  if (!videoCache.length) {
+    $('videoTable').innerHTML = '<p class="empty">No videos posted yet. Every video you post, by hand or through a workflow, shows up here with where and when it went out.</p>';
+    return;
+  }
+  const head = `<div class="vrow vhead"><div>Video</div>${PLATFORMS.map((p) => `<div>${badge(p, 'sm')} ${CHANNELS[p].label}</div>`).join('')}</div>`;
+  const body = rows.map((v) => {
+    const name = v.title || (v.caption || '').split('\n')[0] || v.fileName || 'Untitled';
+    const origin = v.source?.type === 'tiktok'
+      ? `From TikTok${v.source.workflowName ? ' via ' + esc(v.source.workflowName) : ''}${v.source.url ? ` · <a href="${esc(v.source.url)}" target="_blank" rel="noopener">original ↗</a>` : ''}`
+      : 'Uploaded in Crosspost';
+    const cells = PLATFORMS.map((p) => {
+      const d = v.platforms[p];
+      const lbl = `<span class="lbl">${badge(p, 'sm')}</span>`;
+      if (!d) return `<div class="vcell">${lbl}<span class="no mono">Not posted</span></div>`;
+      return `<div class="vcell">${lbl}<span class="yes">${fmtDate(d.at)}</span>
+        <span class="mono">${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">view ↗</a>` : 'posted ✓'}${d.times > 1 ? ` · ${d.times}×` : ''}</span></div>`;
+    }).join('');
+    return `<div class="vrow"><div class="vmain"><div class="vtitle">${esc(name)}</div><div class="vsub mono">${origin}</div></div>${cells}</div>`;
+  }).join('');
+  $('videoTable').innerHTML = head + (body || '<p class="empty">No videos match.</p>');
+}
+$('videoSearch').addEventListener('input', renderVideos);
+$('videoFilter').addEventListener('change', renderVideos);
+
 // ---------- Account panel ----------
 async function openAccount() {
   $('accountPanel').hidden = false;
@@ -581,4 +638,5 @@ async function receiveSharedVideo() {
 loadStatus().catch((e) => toast(e.message, true));
 loadPosts();
 loadWorkflows();
+showTab();
 receiveSharedVideo();

@@ -32,9 +32,16 @@
     </div>
   </header>
 
+  <nav class="tabs" aria-label="Sections">
+    <div class="tabs-inner">
+      <a class="tab" href="#post" data-tab="post">Post</a>
+      <a class="tab" href="#videos" data-tab="videos">Videos</a>
+    </div>
+  </nav>
+
   <div id="toast" class="toast" hidden></div>
 
-  <main class="layout">
+  <main class="layout" id="postView">
     <!-- LEFT: composer -->
     <section class="col">
       <form id="composer" autocomplete="off">
@@ -199,6 +206,22 @@
         <div id="posts"></div>
       </section>
     </aside>
+  </main>
+
+  <main class="videos-view" id="videosView" hidden>
+    <div class="section-head"><h2 class="micro">Videos</h2><span class="mono" id="videosSummary"></span></div>
+    <div class="videos-tools">
+      <input id="videoSearch" type="search" placeholder="Search titles and captions" />
+      <select id="videoFilter">
+        <option value="">All videos</option>
+        <option value="missing:youtube">Not on YouTube</option>
+        <option value="missing:facebook">Not on Facebook</option>
+        <option value="missing:instagram">Not on Instagram</option>
+        <option value="missing:tiktok">Not on TikTok</option>
+        <option value="from:tiktok">From TikTok workflows</option>
+      </select>
+    </div>
+    <div class="vtable" id="videoTable"></div>
   </main>
 
   <script src="/app.js"></script>

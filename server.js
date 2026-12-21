@@ -283,6 +283,9 @@ app.delete('/api/users/:id', adminOnly, (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------------- Videos (where each video has been posted) ----------------
+app.get('/api/videos', (req, res) => res.json(ledger.videosFor(req.user.id)));
+
 // ---------------- Workflows ----------------
 const ownWorkflow = (req) => (state.workflows || []).find((w) => w.id === req.params.id && w.userId === req.user.id);
 
@@ -365,7 +368,7 @@ async function runPost(post) {
     try {
       const out = await channels[ch].publish(post, report);
       Object.assign(r, { status: 'done', stage: 'done', progress: 100, url: out.url || null, id: out.id || null, warning: out.warning || null, at: new Date().toISOString() });
-      ledger.record(post, ch);
+      ledger.record(post, ch, r);
     } catch (e) {
       console.error(`[post ${post.id} → ${ch}]`, e);
       const { reason, detail } = explain(e.message);
@@ -403,6 +406,7 @@ setInterval(() => {
   }
 }, 20_000);
 
+ledger.backfillHistory();
 workflows.init({ createPost, runPost, channelReady, uploadDir: UPLOAD_DIR });
 
 // With a password set, accept outside connections (needed on a host); otherwise stay local-only.
