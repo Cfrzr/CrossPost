@@ -46,6 +46,10 @@
     </div></div>
   </nav>
 
+  <div class="notice-wrap" id="notice" hidden>
+    <div class="why"><p id="noticeText"></p><div><button class="small" type="button" id="noticeDismiss">Got it</button></div></div>
+  </div>
+
   <div id="toast" class="toast" hidden></div>
 
   <main class="layout" id="postView">
@@ -225,6 +229,7 @@
       <button class="primary" id="scanBtn" type="button">Scan my channels</button>
       <div class="mono" id="scanStatus">Reads your past posts on every connected platform and matches the same video across them, so nothing gets posted twice.</div>
     </div>
+    <div id="reviewBox" class="review" hidden></div>
     <div class="videos-tools">
       <input id="videoSearch" type="search" placeholder="Search titles and captions" />
       <select id="videoFilter">

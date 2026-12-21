@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.1",
+    "date": "2026-12-21",
+    "title": "No more double posts, and safer data",
+    "notes": [
+      "Videos you post to TikTok from Crosspost are recognised, so a workflow won't send them to your other channels again.",
+      "If a platform's reply gets lost, Crosspost checks whether the video went out before sending it again. When it can't tell, it asks you.",
+      "Workflows and uploads that cover the same video take turns, so it only goes out once.",
+      "The scan compares captions without hashtags. Uncertain matches are listed in the Videos tab for you to confirm.",
+      "A restart or update no longer leaves workflow videos or scans stuck.",
+      "Your data is backed up hourly, with the last 7 days kept. A damaged data file is set aside and the latest backup restored."
+    ]
+  },
+  {
     "version": "2.0",
     "date": "2026-12-20",
     "title": "Warm earthy redesign, with light and dark mode",

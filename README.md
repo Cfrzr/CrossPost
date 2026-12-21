@@ -49,13 +49,13 @@ Every platform requires you to register a free "developer app" that you own. Thi
    - Access token type: **User access token**
    - Permissions: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, `instagram_content_publish`, `business_management`
    - Copy the **Configuration ID** into `META_CONFIG_ID`.
-5. Leave the app in **Development mode**. As the app's admin, you can use every permission without App Review.
+5. **App settings → Basic:** add your privacy policy URL, then switch the app from **Development** to **Live**. In Development mode, Meta only shows what you post to people with a role on the app, so your followers wouldn't see it. For your own accounts you don't submit the app for review.
 6. Click **Connect** in Crosspost and select your Page and Instagram account. If you manage several Pages, choose the posting Page from the dropdown.
 
 ### TikTok
 1. Go to https://developers.tiktok.com → **Manage apps → Connect an app**.
 2. Add the **Login Kit** and **Content Posting API** products. Turn on **Direct Post**.
-3. Scopes: `user.info.basic`, `video.publish`.
+3. Scopes: `user.info.basic`, `video.publish`, `video.list` (workflows and the scan need the last one).
 4. Redirect URI: `http://localhost:3000/auth/tiktok/callback`.
    *If TikTok requires an https address,* run a free tunnel such as `ngrok http 3000`. Set `BASE_URL` in `.env` to the https URL it gives you, and use `https://<that-url>/auth/<platform>/callback` for **all** platforms' redirect URIs.
 5. Copy the Client Key and Secret into `.env` (`TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`).
@@ -73,7 +73,7 @@ Every platform requires you to register a free "developer app" that you own. Thi
 - **Schedule:** toggle it on and pick a time. The app must be **running** at that time. If your computer was off, the post goes out the next time you start the app.
 - **Posts list:** shows live status per channel, with links to the published posts. If one channel fails, **Retry failed** re-sends only that channel.
 
-Uploaded videos are kept in `data/uploads/` until every channel succeeds, then deleted automatically. Your logins are stored in `data/db.json`. Keep that file private.
+Uploaded videos are kept in `data/uploads/` until every channel succeeds, then deleted automatically. Your logins are stored in `data/db.json`, with copies from the last 7 days in `data/backups/`. Keep both private.
 
 ## Running it online (Railway)
 Set these variables on the host: `APP_PASSWORD` (required: the app won't start online without it), `BASE_URL=https://your-domain`, `DATA_DIR=/data` (mount a volume at `/data`), plus your platform keys. Update every platform's redirect URI to `https://your-domain/auth/<youtube|meta|tiktok>/callback`. For the full walkthrough, see the "Put it online" section of the install guide.
@@ -89,4 +89,9 @@ Set these variables on the host: `APP_PASSWORD` (required: the app won't start o
 ## Troubleshooting
 - **"Sign-in expired"**: click Disconnect, then Connect.
 - **Instagram tile says "No IG linked"**: the selected Facebook Page has no Business/Creator Instagram account attached. Link it in Meta Business Suite, then reconnect.
+- **"May already be posted"**: the platform's reply got lost. Crosspost checks every 5 minutes; you can also answer it yourself.
+- **"Refusing to start: db.json is damaged"**: there was no usable backup. Nothing was overwritten; repair the file or move it away.
 - Errors appear under each post in the list, with the platform's own message.
+
+## Tests
+`npm test` runs the real app against simulated platforms (nothing is sent anywhere). Needs Node 22 or newer.

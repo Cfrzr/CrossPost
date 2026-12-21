@@ -5,29 +5,24 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 
-const { state, save, DATA_DIR, userConn } = require('./lib/db');
+const { state, save, DATA_DIR, userConn, restored } = require('./lib/db');
 const users = require('./lib/users');
 const youtube = require('./lib/youtube');
 const meta = require('./lib/meta');
 const tiktok = require('./lib/tiktok');
 const auth = require('./lib/auth');
-const { explain } = require('./lib/explain');
+const engine = require('./lib/engine');
 const ledger = require('./lib/ledger');
 const workflows = require('./lib/workflows');
 const scanner = require('./lib/scan');
 
+const { channels, createPost, runPost, removeFiles } = engine;
+
 const PORT = process.env.PORT || 3000;
 const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 
-// Connection providers (what you log in to) vs. channels (where posts go)
+// Connection providers: what you log in to. (Channels, where posts go, live in lib/engine.js.)
 const providers = { youtube, meta, tiktok };
-const channels = {
-  youtube: { publish: youtube.publish, provider: 'youtube' },
-  facebook: { publish: meta.facebook.publish, provider: 'meta' },
-  instagram: { publish: meta.instagram.publish, provider: 'meta' },
-  tiktok: { publish: tiktok.publish, provider: 'tiktok' },
-};
-
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const upload = multer({
@@ -94,6 +89,8 @@ app.get('/auth/:provider/callback', async (req, res) => {
 });
 
 // ---------------- API ----------------
+const adminOnly = (req, res, next) => (req.user?.admin ? next() : res.status(403).json({ error: 'Only the admin can do this' }));
+
 function publicConnections(userId) {
   const c = userConn(userId);
   return {
@@ -134,11 +131,14 @@ app.get('/api/status', (req, res) => {
     configured: { youtube: youtube.configured(), meta: meta.configured(), tiktok: tiktok.configured() },
     passwordProtected: auth.enabled(),
     brandLogos: brandLogos(),
+    notice: state.notice || null,
     user: users.publicUser(req.user),
     connections: publicConnections(req.user.id),
     ready: Object.fromEntries(Object.keys(channels).map((c) => [c, channelReady(c, req.user.id)])),
   });
 });
+
+app.post('/api/notice/dismiss', adminOnly, (req, res) => { delete state.notice; save(); res.json({ ok: true }); });
 
 app.post('/api/meta/page', (req, res) => {
   const m = userConn(req.user.id).meta;
@@ -156,27 +156,7 @@ app.delete('/api/connections/:provider', (req, res) => {
 
 const ownPost = (req) => state.posts.find((p) => p.id === req.params.id && p.userId === req.user.id);
 
-function createPost({ userId, scheduledAt = null, title = '', description = '', options = {}, video, thumbnail = null, channels: targets, source = null }) {
-  const post = {
-    id: crypto.randomUUID(),
-    userId,
-    createdAt: new Date().toISOString(),
-    scheduledAt,
-    status: scheduledAt ? 'scheduled' : 'queued',
-    title, description, options, video, thumbnail, source,
-    channels: targets,
-    results: Object.fromEntries(targets.map((c) => [c, { status: 'pending' }])),
-  };
-  state.posts.unshift(post);
-  save();
-  return post;
-}
-
 const fileInfo = (f) => f && { path: f.path, name: f.originalname, mime: f.mimetype, size: f.size };
-
-function removeFiles(post) {
-  for (const f of [post.video, post.thumbnail]) if (f) fs.rm(f.path, { force: true }, () => {});
-}
 
 app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]), async (req, res) => {
   const video = req.files?.video?.[0];
@@ -185,7 +165,7 @@ app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 't
 
   let targets;
   try { targets = JSON.parse(req.body.channels || '[]'); } catch { targets = []; }
-  targets = targets.filter((c) => channels[c]);
+  targets = Array.isArray(targets) ? [...new Set(targets)].filter((c) => typeof c === 'string' && Object.hasOwn(channels, c)) : [];
 
   if (!video) { cleanup(); return res.status(400).json({ error: 'Add a video' }); }
   if (!targets.length) { cleanup(); return res.status(400).json({ error: 'Pick at least one channel' }); }
@@ -229,6 +209,7 @@ app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 't
 app.get('/api/posts', (req, res) => {
   res.json(state.posts.filter((p) => p.userId === req.user.id).map(({ video, thumbnail, ...p }) => ({
     ...p,
+    results: Object.fromEntries(Object.entries(p.results).map(([ch, { committed, ...r }]) => [ch, r])),
     videoName: video?.name,
     hasThumbnail: !!thumbnail,
     filesKept: !!video && fs.existsSync(video.path),
@@ -243,6 +224,15 @@ app.post('/api/posts/:id/retry', (req, res) => {
   res.json({ ok: true });
 });
 
+// Your answer when Crosspost couldn't tell whether a video went out.
+app.post('/api/posts/:id/resolve', (req, res) => {
+  const post = ownPost(req);
+  const { channel, posted } = req.body || {};
+  if (!post || !post.channels.includes(channel) || typeof posted !== 'boolean') return res.status(404).json({ error: 'Not found' });
+  try { engine.resolve(post, channel, posted); res.json({ ok: true }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
 app.post('/api/posts/:id/now', (req, res) => {
   const post = ownPost(req);
   if (!post || post.status !== 'scheduled') return res.status(400).json({ error: 'Only scheduled posts can be sent now' });
@@ -254,7 +244,7 @@ app.delete('/api/posts/:id', (req, res) => {
   const i = state.posts.findIndex((p) => p.id === req.params.id && p.userId === req.user.id);
   if (i === -1) return res.status(404).json({ error: 'Not found' });
   const post = state.posts[i];
-  if (running.has(post.id)) return res.status(400).json({ error: 'Still posting — wait for it to finish' });
+  if (engine.isRunning(post.id)) return res.status(400).json({ error: 'Still posting — wait for it to finish' });
   removeFiles(post);
   state.posts.splice(i, 1);
   save();
@@ -262,7 +252,6 @@ app.delete('/api/posts/:id', (req, res) => {
 });
 
 // ---------------- Account & users ----------------
-const adminOnly = (req, res, next) => (req.user?.admin ? next() : res.status(403).json({ error: 'Only the admin can do this' }));
 
 app.post('/api/account/password', (req, res) => {
   if (!users.checkPassword(req.body.current, req.user.pass)) return res.status(400).json({ error: 'Current password is wrong' });
@@ -288,7 +277,7 @@ app.delete('/api/users/:id', adminOnly, (req, res) => {
   const u = users.byId(req.params.id);
   if (!u) return res.status(404).json({ error: 'Not found' });
   if (u.id === req.user.id) return res.status(400).json({ error: "You can't remove your own account" });
-  if (state.posts.some((p) => p.userId === u.id && running.has(p.id))) return res.status(400).json({ error: 'They have a post uploading right now. Try again shortly.' });
+  if (state.posts.some((p) => p.userId === u.id && engine.isRunning(p.id))) return res.status(400).json({ error: 'They have a post uploading right now. Try again shortly.' });
   for (const p of state.posts.filter((p) => p.userId === u.id)) removeFiles(p);
   state.posts = state.posts.filter((p) => p.userId !== u.id);
   delete state.connections[u.id];
@@ -300,7 +289,16 @@ app.delete('/api/users/:id', adminOnly, (req, res) => {
 });
 
 // ---------------- Videos (where each video has been posted) ----------------
-app.get('/api/videos', (req, res) => res.json({ videos: ledger.videosFor(req.user.id), scan: scanner.statusFor(req.user.id) }));
+app.get('/api/videos', (req, res) => res.json({
+  videos: ledger.videosFor(req.user.id), scan: scanner.statusFor(req.user.id), review: ledger.reviews(req.user.id),
+}));
+
+app.post('/api/videos/match', (req, res) => {
+  const { id, same } = req.body || {};
+  if (typeof id !== 'string' || typeof same !== 'boolean') return res.status(400).json({ error: 'Answer same or different' });
+  try { ledger.decide(req.user.id, id, same); res.json({ ok: true }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
 
 app.post('/api/videos/scan', (req, res) => {
   scanner.scan(req.user.id); // runs in the background; the page polls /api/videos
@@ -380,71 +378,16 @@ app.post('/api/workflows/:id/items/:videoId/:action', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------------- Posting engine ----------------
-const running = new Set();
-
-async function runPost(post) {
-  if (running.has(post.id)) return;
-  running.add(post.id);
-  post.status = 'posting';
-  post.startedAt = new Date().toISOString();
-  save();
-
-  await Promise.all(post.channels.map(async (ch) => {
-    const r = post.results[ch];
-    if (r.status === 'done') return;
-    Object.assign(r, { status: 'posting', stage: 'uploading', progress: 0, error: null, detail: null, warning: null, failedAt: null });
-    save();
-    // Live progress: kept in memory (the posts API reads it directly); saved to disk only on stage changes.
-    const report = (stage, progress = null) => {
-      const changed = stage !== r.stage;
-      r.stage = stage;
-      r.progress = progress == null ? null : Math.max(0, Math.min(100, Math.round(progress)));
-      if (changed) save();
-    };
-    try {
-      const out = await channels[ch].publish(post, report);
-      Object.assign(r, { status: 'done', stage: 'done', progress: 100, url: out.url || null, id: out.id || null, warning: out.warning || null, at: new Date().toISOString() });
-      ledger.record(post, ch, r);
-    } catch (e) {
-      console.error(`[post ${post.id} → ${ch}]`, e);
-      const { reason, detail } = explain(e.message);
-      Object.assign(r, { status: 'failed', failedStage: r.stage, error: reason, detail, failedAt: new Date().toISOString() });
-    }
-    save();
-  }));
-
-  const results = Object.values(post.results);
-  const done = results.filter((r) => r.status === 'done').length;
-  post.status = done === results.length ? 'done' : done ? 'partial' : 'failed';
-  post.finishedAt = new Date().toISOString();
-  // Keep files around if anything failed so you can hit Retry; otherwise free the disk.
-  if (post.status === 'done') removeFiles(post);
-  running.delete(post.id);
-  save();
+// ---------------- Startup ----------------
+if (restored) {
+  state.notice = `Your data file was damaged, so Crosspost restored the backup from ${restored.from}. Anything after that may be missing. Workflows are paused: run “Scan my channels” before you resume them.`;
 }
-
-// Anything that was mid-upload when the app closed gets marked as failed (Retry will pick it up).
-for (const post of state.posts) {
-  if (post.status === 'posting' || post.status === 'queued') {
-    for (const r of Object.values(post.results)) {
-      if (r.status === 'posting' || r.status === 'pending') Object.assign(r, { status: 'failed', failedStage: r.stage || null, error: explain('Interrupted').reason, detail: 'Interrupted: the app restarted while posting' });
-    }
-    post.status = Object.values(post.results).some((r) => r.status === 'done') ? 'partial' : 'failed';
-  }
-}
-save();
-
-// Scheduler: check every 20 seconds. Scheduled posts missed while the app was off go out on next start.
-setInterval(() => {
-  const now = Date.now();
-  for (const post of state.posts) {
-    if (post.status === 'scheduled' && new Date(post.scheduledAt).getTime() <= now) runPost(post);
-  }
-}, 20_000);
-
+engine.recover();
+scanner.recover();
 ledger.backfillHistory();
-workflows.init({ createPost, runPost, channelReady, uploadDir: UPLOAD_DIR });
+engine.onFinished(workflows.onPostFinished);
+workflows.init({ createPost, runPost, channelReady, uploadDir: UPLOAD_DIR, restored });
+engine.start();
 
 // With a password set, accept outside connections (needed on a host); otherwise stay local-only.
 const HOST = auth.enabled() ? '0.0.0.0' : '127.0.0.1';

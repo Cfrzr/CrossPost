@@ -44,6 +44,10 @@ async function api(path, opts = {}) {
   return body;
 }
 
+$('noticeDismiss').addEventListener('click', async () => {
+  try { await api('/api/notice/dismiss', { method: 'POST' }); $('notice').hidden = true; } catch (err) { toast(err.message, true); }
+});
+
 // ---------- Channels ----------
 async function loadStatus() {
   status = await api('/api/status');
@@ -53,6 +57,9 @@ async function loadStatus() {
   if (logosChanged) { loadPosts(); loadWorkflows(); if (!$('videosView').hidden) renderVideos(); }
   $('who').hidden = !status.passwordProtected;
   $('whoami').textContent = status.user ? status.user.username : '';
+  $('notice').hidden = !status.notice;
+  $('noticeText').textContent = (status.notice || '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/, (t) => fmtTime(t));
+  $('noticeDismiss').hidden = !status.user?.admin;
   renderConnections();
   renderTargets();
   renderWorkflowForm();
@@ -271,7 +278,7 @@ function resetComposer() {
 // ---------- Posts with per-channel progress ----------
 const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const STATUS_LABEL = { scheduled: 'Scheduled', queued: 'Queued', posting: 'Posting', done: 'Posted', partial: 'Partly posted', failed: 'Failed' };
-const STAGE_LABEL = { uploading: 'Uploading', processing: 'Processing', publishing: 'Publishing', done: 'Posted' };
+const STAGE_LABEL = { waiting: 'Waiting for another post of this video', uploading: 'Uploading', processing: 'Processing', publishing: 'Publishing', done: 'Posted' };
 
 function stageRow(ch, r, post) {
   const name = CHANNELS[ch].label;
@@ -282,6 +289,29 @@ function stageRow(ch, r, post) {
       <span class="pct">100%</span>
       <div class="progress done"><div class="bar" style="width:100%"></div></div>
       ${r.warning ? `<div class="note">${esc(r.warning)}</div>` : ''}
+    </div>`;
+  }
+  if (r.status === 'skipped') {
+    return `<div class="stage">
+      ${badge(ch, 'sm')}
+      <div class="label"><b>${name}</b><span>Skipped</span></div>
+      <span class="pct">✓</span>
+      <div class="note">${esc(r.warning || 'Already posted there.')}</div>
+    </div>`;
+  }
+  if (r.status === 'failed' && r.uncertain) {
+    return `<div class="stage failed">
+      ${badge(ch, 'sm')}
+      <div class="label"><b>${name}</b><span>May already be posted</span></div>
+      <span class="pct">?</span>
+      <div class="why">
+        <p>${esc(r.error)}</p>
+        <div class="acts">
+          <button class="small" data-act="resolve" data-id="${post.id}" data-ch="${ch}" data-posted="1">It's posted</button>
+          ${post.filesKept ? `<button class="small" data-act="resolve" data-id="${post.id}" data-ch="${ch}">It's not there, send it</button>` : ''}
+        </div>
+        ${r.detail ? `<details><summary>Platform's message</summary><pre>${esc(r.detail)}</pre></details>` : ''}
+      </div>
     </div>`;
   }
   if (r.status === 'failed') {
@@ -350,10 +380,13 @@ async function loadPosts() {
 }
 
 $('posts').addEventListener('click', async (e) => {
-  const { act, id } = e.target.dataset;
+  const { act, id, ch, posted } = e.target.dataset;
   if (!act) return;
   try {
-    if (act === 'delete') {
+    if (act === 'resolve') {
+      if (!posted && !confirm(`Only send it if you've checked ${CHANNELS[ch].label} and the video isn't there. Send it now?`)) return;
+      await api(`/api/posts/${id}/resolve`, { method: 'POST', body: JSON.stringify({ channel: ch, posted: !!posted }) });
+    } else if (act === 'delete') {
       if (!confirm('Remove this post from the list? (Already-published videos stay up.)')) return;
       await api('/api/posts/' + id, { method: 'DELETE' });
     } else {
@@ -563,6 +596,7 @@ async function loadVideos() {
   try { data = await api('/api/videos'); } catch { return; }
   videoCache = data.videos;
   renderScanStatus(data.scan);
+  renderReview(data.review || []);
   clearTimeout(scanTimer);
   if (data.scan?.running) scanTimer = setTimeout(loadVideos, 2500);
   const per = Object.fromEntries(PLATFORMS.map((p) => [p, videoCache.filter((v) => v.platforms[p]).length]));
@@ -571,6 +605,22 @@ async function loadVideos() {
     : '';
   renderVideos();
 }
+
+function renderReview(list) {
+  $('reviewBox').hidden = !list.length;
+  const side = (s) => `<div class="side">${badge(s.platform, 'sm')}<span>${esc(s.caption || '(no caption)')}</span>
+    <span class="mono">${fmtDate(s.at)}${s.url ? ` · <a href="${esc(s.url)}" target="_blank" rel="noopener">view ↗</a>` : ''}</span></div>`;
+  $('reviewBox').innerHTML = `<h3>${list.length} possible match${list.length === 1 ? '' : 'es'} to confirm</h3>
+    <p>Are these the same video? Workflows hold them until you answer.</p>`
+    + list.map((r) => `<div class="pair">${side(r.a)}${side(r.b)}
+      <div class="acts"><button class="small" data-match="${esc(r.id)}" data-same="1">Same video</button><button class="small" data-match="${esc(r.id)}">Different</button></div></div>`).join('');
+}
+$('reviewBox').addEventListener('click', async (e) => {
+  const { match, same } = e.target.dataset;
+  if (!match) return;
+  try { await api('/api/videos/match', { method: 'POST', body: JSON.stringify({ id: match, same: !!same }) }); loadVideos(); }
+  catch (err) { toast(err.message, true); }
+});
 
 function renderScanStatus(s) {
   const btn = $('scanBtn');
