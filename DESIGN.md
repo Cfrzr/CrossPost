@@ -28,33 +28,30 @@ Loaded once from Google Fonts in each HTML `<head>`. The stacks fall back to eac
 
 **Never use:** Inter, Roboto, Open Sans, Arial, Helvetica, system-ui, -apple-system, Segoe UI.
 
-## 2. Colour
+## 2. Colour: warm earthy, light + dark
 
-A 60 / 30 / 10 split, all as CSS variables (updated Dec 20 2026 at Cameron's request).
+Research notes behind these choices (Dec 20 2026):
+- **Earthy palettes** pair a warm neutral with grounded mid-tones and *one* richer accent (clay, sand, olive, walnut, espresso). [madegooddesigns.com](https://madegooddesigns.com/earthy-color-palette/), [media.io](https://www.media.io/color-palette/earthy-color-palette.html)
+- **Elegant minimal UI:** one accent, everything else a neutral ramp; whitespace before borders; hairline 1px borders; small radii (6–12px); type carries hierarchy. [Minimal Clarity kit](https://cdn.jsdelivr.net/npm/@wrongstack/core@0.295.1/design-kits/minimal-clarity/KIT.md)
+- **Dark mode:** a "low-light" theme, not black. No pure black or pure white; elevation by lighter surfaces, not shadows; desaturated, lighter accents (saturated ones vibrate); 4.5:1 minimum; let people toggle. [Material Design](https://m2.material.io/design/color/dark-theme), [Toptal](https://www.toptal.com/designers/ui/dark-mode-ui-design-tips), [LogRocket](https://blog.logrocket.com/ux-design/dark-mode-ui-design-best-practices-and-examples/)
 
-```css
-:root {
-  --dominant:    #7a7266;  /* 60%: taupe. Page background and header */
-  --paper:       #ece2d0;  /* 30%: cream. Every content panel */
-  --accent:      #29335c;  /* 10%: navy. Primary buttons, active tab, links, progress bars, and all text on cream */
-  --accent-ink:  #ece2d0;  /* text on navy */
-  --on-dominant: #ffffff;  /* small text on taupe (4.7:1). Cream on taupe only for large type (45px title) */
-  --ink:      var(--accent);
-  --ink-soft: color-mix(in srgb, var(--accent) 72%, var(--paper));  /* 4.5:1 on cream */
-  --rule:     color-mix(in srgb, var(--accent) 18%, var(--paper));
-  --wash:     color-mix(in srgb, var(--accent) 6%,  var(--paper));
-  --field:    color-mix(in srgb, var(--paper) 45%, white);           /* input backgrounds */
-}
-```
+| Token | Light | Dark | Role |
+|---|---|---|---|
+| `--dominant` | `#f3ede3` bone | `#1c1814` charcoal-brown | Page background |
+| `--paper` | `#fbf8f2` cream | `#26211c` | Panels (one step "up") |
+| `--ink` | `#3a2e25` espresso | `#ede5d8` warm off-white | Text |
+| `--ink-soft` | `#6f6153` taupe | `#b2a594` | Secondary text |
+| `--accent` | `#a9532f` terracotta | `#d99068` clay | **The one accent**: primary button, progress, focus, new-dot |
+| `--strong` | espresso | off-white | Active tab, selected chips (neutral, not accent) |
+| `--rule` | `#e3d8c8` | `#3a322a` | Hairlines |
+| `--done` | `#5e6b3a` olive | `#a9b57e` sage | Success |
+| `--fail` | `#9a2e24` brick | `#e8907e` | Errors only |
 
-**Contrast rules:** navy on cream is 9.5:1 (use freely). Cream on taupe is 3.7:1, so it's for large type only. Navy on taupe is 2.6:1: **never put navy text directly on taupe.** Anything readable sits on a cream panel, a navy button, or uses white.
+Every text colour is ≥ 4.5:1 on both backgrounds (checked: ink 12.4 / 12.8, soft 5.6 / 6.6, accent 5.0 / 6.2).
 
-**Status is the only exception.** Status colours appear only on status marks (dot, pill, bar, error text):
-`--fail: #a8281a` (5.5:1 on cream). Success is navy plus a ✓.
+**Theme switching:** follows the device setting by default. The sun/moon button in the header overrides it, and the choice is saved (`localStorage crosspost.theme`). An inline script in `<head>` applies it before paint, so there's no flash.
 
-**Platform brand colours** (`--yt --fb --ig --tt`) appear only inside the small platform badge.
-
-**Banned:** purple or indigo gradients, gradients on light backgrounds, any colour not listed here.
+**Rules:** terracotta is used sparingly; if two things on screen are terracotta, one of them is wrong. Platform brand colours appear only inside badges. No gradients, no purple/indigo, no pure black or white surfaces.
 
 ## 3. Spacing and type scale
 
@@ -76,10 +73,10 @@ Micro and Text sit together as the small tier. The jump from Text to Display is 
 
 ## 4. Shape, depth and layout
 
-- **Radius:** 0 on structural blocks (sections, header, lists). 8px on inputs and buttons. 999px only for status pills and the toggle.
-- **Depth comes from rules and colour fields, not shadows.** Use a 1px `--rule` line between list rows. The dominant-colour header band is the only filled block. The only shadow allowed is on the floating toast.
-- **Layout:** taupe page; content lives in square-cornered cream panels (`.panel`). Left-aligned. The Post tab uses an asymmetric two-column grid on desktop (composer about 60%, channels and posts about 40%), stacking to one column under 900px.
-- **Navigation:** button-style tabs under the title (`.tab`, `.tab.active`): Post, Workflows, Videos, Release notes. The active tab is navy.
+- **Radius:** 12px on panels and the tab bar, 8px on inputs, buttons and tabs, 999px only for status pills and the toggle. Lists inside panels are square.
+- **Depth comes from surface steps and hairlines, not shadows.** Panels are one step lighter than the page with a 1px `--rule` border. The header has no fill. The only shadow allowed is on the floating toast.
+- **Layout:** bone page; content lives in cream panels (`.panel`). Left-aligned. The Post tab uses an asymmetric two-column grid on desktop (composer about 60%, channels and posts about 40%), stacking to one column under 900px.
+- **Navigation:** a segmented control under the title (`.tabs-row` > `.tab`): Post, Workflows, Videos, Release notes. The active tab is filled with `--strong`.
 - **Channels** are a vertical list (one row per platform: badge, name, account, action), not tiles.
 
 ## 5. Components: reuse these, never hand-roll new ones

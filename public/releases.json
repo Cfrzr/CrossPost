@@ -1,5 +1,16 @@
 [
   {
+    "version": "2.0",
+    "date": "2026-12-20",
+    "title": "Warm earthy redesign, with light and dark mode",
+    "notes": [
+      "New warm, earthy colours: bone and cream backgrounds, espresso text and a single terracotta accent.",
+      "Dark mode: a warm charcoal-brown theme, never pure black. It follows your phone or computer setting; use the sun/moon button in the top corner to choose.",
+      "Calmer layout: softer panels with fine borders, and the menu is a single segmented bar.",
+      "New app icon to match. Remove and re-add the home screen app to update the icon."
+    ]
+  },
+  {
     "version": "1.9",
     "date": "2026-12-20",
     "title": "New look, Workflows tab and release notes",
