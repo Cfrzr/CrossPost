@@ -48,6 +48,8 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.get('/health', (req, res) => res.send('ok'));
 // Public pages (no login): privacy policy, terms, and TikTok's site-ownership file.
+// Share target fallback: if the service worker isn't active yet, just open the app.
+app.post('/share', (req, res) => res.redirect(303, '/'));
 app.get('/privacy', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy.html')));
 app.get('/terms', (req, res) => res.sendFile(path.join(__dirname, 'public', 'terms.html')));
 if (process.env.TIKTOK_VERIFY_FILE && process.env.TIKTOK_VERIFY_TEXT) {

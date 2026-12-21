@@ -405,6 +405,7 @@ $('addUserForm').addEventListener('submit', async (e) => {
 });
 
 // ---------- Boot ----------
+const OPENED_FROM_SHARE = new URLSearchParams(location.search).has('shared');
 (function handleRedirectMessages() {
   const q = new URLSearchParams(location.search);
   if (q.get('connected')) toast('Connected ✓');
@@ -412,5 +413,33 @@ $('addUserForm').addEventListener('submit', async (e) => {
   if (q.toString()) history.replaceState(null, '', '/');
 })();
 
+// ---------- Home-screen app + shared videos ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+async function receiveSharedVideo() {
+  if (!OPENED_FROM_SHARE || !('caches' in window)) return;
+  try {
+    const cache = await caches.open('crosspost-share');
+    const [videoRes, metaRes] = await Promise.all([cache.match('/shared/video'), cache.match('/shared/meta')]);
+    if (videoRes) {
+      const blob = await videoRes.blob();
+      const name = decodeURIComponent(videoRes.headers.get('X-File-Name') || 'shared-video.mp4');
+      setVideo(new File([blob], name, { type: blob.type || 'video/mp4' }));
+      toast('Video ready. Add a caption and post.');
+    } else {
+      toast('That share had no video in it', true);
+    }
+    if (metaRes) {
+      const meta = await metaRes.json();
+      const text = [meta.title, meta.text].filter(Boolean).join('\n');
+      if (text && !$('description').value) { $('description').value = text; $('description').dispatchEvent(new Event('input')); }
+    }
+    await Promise.all([cache.delete('/shared/video'), cache.delete('/shared/meta')]);
+  } catch (err) {
+    toast('Could not open the shared video: ' + err.message, true);
+  }
+}
+
 loadStatus().catch((e) => toast(e.message, true));
 loadPosts();
+receiveSharedVideo();
