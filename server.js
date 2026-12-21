@@ -12,6 +12,8 @@ const meta = require('./lib/meta');
 const tiktok = require('./lib/tiktok');
 const auth = require('./lib/auth');
 const { explain } = require('./lib/explain');
+const ledger = require('./lib/ledger');
+const workflows = require('./lib/workflows');
 
 const PORT = process.env.PORT || 3000;
 const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
@@ -138,13 +140,29 @@ app.delete('/api/connections/:provider', (req, res) => {
 
 const ownPost = (req) => state.posts.find((p) => p.id === req.params.id && p.userId === req.user.id);
 
+function createPost({ userId, scheduledAt = null, title = '', description = '', options = {}, video, thumbnail = null, channels: targets, source = null }) {
+  const post = {
+    id: crypto.randomUUID(),
+    userId,
+    createdAt: new Date().toISOString(),
+    scheduledAt,
+    status: scheduledAt ? 'scheduled' : 'queued',
+    title, description, options, video, thumbnail, source,
+    channels: targets,
+    results: Object.fromEntries(targets.map((c) => [c, { status: 'pending' }])),
+  };
+  state.posts.unshift(post);
+  save();
+  return post;
+}
+
 const fileInfo = (f) => f && { path: f.path, name: f.originalname, mime: f.mimetype, size: f.size };
 
 function removeFiles(post) {
   for (const f of [post.video, post.thumbnail]) if (f) fs.rm(f.path, { force: true }, () => {});
 }
 
-app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]), (req, res) => {
+app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]), async (req, res) => {
   const video = req.files?.video?.[0];
   const thumb = req.files?.thumbnail?.[0];
   const cleanup = () => [video, thumb].forEach((f) => f && fs.rm(f.path, { force: true }, () => {}));
@@ -165,27 +183,31 @@ app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 't
     scheduledAt = t.toISOString();
   }
 
-  const post = {
-    id: crypto.randomUUID(),
+  // Duplicate check: never post the exact same video file to the same platform twice.
+  const videoInfo = fileInfo(video);
+  videoInfo.hash = await ledger.hashFile(video.path);
+  const duplicates = targets.filter((c) => ledger.isPosted(req.user.id, ['hash:' + videoInfo.hash], c));
+  targets = targets.filter((c) => !duplicates.includes(c));
+  if (!targets.length) {
+    cleanup();
+    return res.status(409).json({ error: `Already posted this exact video to ${duplicates.join(', ')}. Nothing new to post.` });
+  }
+
+  const post = createPost({
     userId: req.user.id,
-    createdAt: new Date().toISOString(),
     scheduledAt,
-    status: scheduledAt ? 'scheduled' : 'queued',
     title: (req.body.title || '').trim(),
     description: (req.body.description || '').trim(),
     options: {
       youtubePrivacy: req.body.youtubePrivacy || 'public',
       tiktokPrivacy: req.body.tiktokPrivacy || 'PUBLIC_TO_EVERYONE',
     },
-    video: fileInfo(video),
+    video: videoInfo,
     thumbnail: fileInfo(thumb),
     channels: targets,
-    results: Object.fromEntries(targets.map((c) => [c, { status: 'pending' }])),
-  };
-  state.posts.unshift(post);
-  save();
+  });
   if (!scheduledAt) runPost(post);
-  res.json({ ok: true, id: post.id });
+  res.json({ ok: true, id: post.id, skippedDuplicates: duplicates });
 });
 
 app.get('/api/posts', (req, res) => {
@@ -254,7 +276,66 @@ app.delete('/api/users/:id', adminOnly, (req, res) => {
   for (const p of state.posts.filter((p) => p.userId === u.id)) removeFiles(p);
   state.posts = state.posts.filter((p) => p.userId !== u.id);
   delete state.connections[u.id];
+  state.workflows = (state.workflows || []).filter((w) => w.userId !== u.id);
+  ledger.forgetUser(u.id);
   state.users = state.users.filter((x) => x.id !== u.id);
+  save();
+  res.json({ ok: true });
+});
+
+// ---------------- Workflows ----------------
+const ownWorkflow = (req) => (state.workflows || []).find((w) => w.id === req.params.id && w.userId === req.user.id);
+
+app.get('/api/workflows', (req, res) => {
+  res.json((state.workflows || []).filter((w) => w.userId === req.user.id).map(workflows.summary));
+});
+
+app.post('/api/workflows', (req, res) => {
+  if (!userConn(req.user.id).tiktok) return res.status(400).json({ error: 'Connect TikTok first. Workflows read your TikTok videos.' });
+  try { res.json(workflows.summary(workflows.create(req.user.id, req.body))); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.patch('/api/workflows/:id', (req, res) => {
+  const wf = ownWorkflow(req);
+  if (!wf) return res.status(404).json({ error: 'Not found' });
+  if (typeof req.body.enabled === 'boolean') wf.enabled = req.body.enabled;
+  if (req.body.dailyLimit != null) wf.dailyLimit = Math.max(1, Math.min(20, parseInt(req.body.dailyLimit, 10) || wf.dailyLimit));
+  save();
+  if (wf.enabled) workflows.run(wf);
+  res.json(workflows.summary(wf));
+});
+
+app.post('/api/workflows/:id/run', (req, res) => {
+  const wf = ownWorkflow(req);
+  if (!wf) return res.status(404).json({ error: 'Not found' });
+  if (!wf.enabled) return res.status(400).json({ error: 'Resume the workflow first' });
+  workflows.run(wf);
+  res.json({ ok: true });
+});
+
+app.delete('/api/workflows/:id', (req, res) => {
+  const wf = ownWorkflow(req);
+  if (!wf) return res.status(404).json({ error: 'Not found' });
+  state.workflows = state.workflows.filter((w) => w !== wf);
+  save();
+  res.json({ ok: true });
+});
+
+app.get('/api/workflows/:id/items', (req, res) => {
+  const wf = ownWorkflow(req);
+  if (!wf) return res.status(404).json({ error: 'Not found' });
+  res.json([...wf.items].sort((a, b) => b.postedAt.localeCompare(a.postedAt)));
+});
+
+app.post('/api/workflows/:id/items/:videoId/:action', (req, res) => {
+  const wf = ownWorkflow(req);
+  const item = wf?.items.find((i) => i.videoId === req.params.videoId);
+  if (!item) return res.status(404).json({ error: 'Not found' });
+  if (['downloading', 'posting'].includes(item.status)) return res.status(400).json({ error: 'This video is being processed right now' });
+  if (req.params.action === 'skip') Object.assign(item, { status: 'skipped', note: 'Skipped by you' });
+  else if (req.params.action === 'queue') Object.assign(item, { status: 'queued', note: null, detail: null });
+  else return res.status(400).json({ error: 'Unknown action' });
   save();
   res.json({ ok: true });
 });
@@ -284,6 +365,7 @@ async function runPost(post) {
     try {
       const out = await channels[ch].publish(post, report);
       Object.assign(r, { status: 'done', stage: 'done', progress: 100, url: out.url || null, id: out.id || null, warning: out.warning || null, at: new Date().toISOString() });
+      ledger.record(post, ch);
     } catch (e) {
       console.error(`[post ${post.id} → ${ch}]`, e);
       const { reason, detail } = explain(e.message);
@@ -320,6 +402,8 @@ setInterval(() => {
     if (post.status === 'scheduled' && new Date(post.scheduledAt).getTime() <= now) runPost(post);
   }
 }, 20_000);
+
+workflows.init({ createPost, runPost, channelReady, uploadDir: UPLOAD_DIR });
 
 // With a password set, accept outside connections (needed on a host); otherwise stay local-only.
 const HOST = auth.enabled() ? '0.0.0.0' : '127.0.0.1';

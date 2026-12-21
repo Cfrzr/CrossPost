@@ -181,6 +181,26 @@ details.options summary { cursor: pointer; font-weight: 600; }
 .spin { display: inline-block; width: 8px; height: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s .8s linear infinite; }
 @keyframes s { to { transform: rotate(360deg); } }
 
+/* ---------- Workflows ---------- */
+.wf-intro { margin: 0 0 var(--s2); }
+.wf-form { margin-top: var(--s2); }
+.radios { display: grid; gap: var(--s1); }
+.radios label { display: flex; gap: var(--s1); align-items: center; font-weight: 400; cursor: pointer; }
+.radios input { width: auto; accent-color: var(--dominant); }
+.wf-dests { display: flex; gap: 4px; margin-top: var(--s1); }
+.wf-counts { margin-top: var(--s1); display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+.wf-counts b { font-weight: 800; }
+.pill.st-active { color: var(--dominant); }
+.pill.st-paused { color: var(--ink-soft); }
+.pill.st-checking { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.queue { list-style: none; margin: var(--s2) 0 0; padding: 0; border-top: 1px solid var(--rule); max-height: 480px; overflow-y: auto; }
+.queue li { display: grid; grid-template-columns: 1fr auto; gap: 4px var(--s2); padding: var(--s1) 0; border-bottom: 1px solid var(--rule); }
+.queue .cap { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.queue .meta { grid-column: 1 / 2; }
+.queue .acts { grid-row: 1 / 3; grid-column: 2; display: flex; gap: var(--s1); align-items: center; }
+.queue .note { grid-column: 1 / 3; }
+.queue .q-failed .meta, .queue .q-partial .meta { color: var(--fail); }
+
 /* ---------- Toast (the only shadow) ---------- */
 .toast { position: fixed; bottom: calc(var(--s3) + var(--safe-b)); left: calc(var(--s3) + var(--safe-l)); max-width: calc(100vw - var(--s6) - var(--safe-l) - var(--safe-r)); background: var(--dominant); color: var(--dominant-ink); padding: var(--s2) var(--s3); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.25); z-index: 10; }
 .toast.bad { background: var(--fail); }

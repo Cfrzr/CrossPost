@@ -39,6 +39,7 @@ async function loadStatus() {
   $('whoami').textContent = status.user ? status.user.username : '';
   renderConnections();
   renderTargets();
+  renderWorkflowForm();
 }
 
 function renderConnections() {
@@ -223,6 +224,7 @@ $('composer').addEventListener('submit', (e) => {
       return toast(body.error || 'Upload failed', true);
     }
     showUpload(100, scheduling ? 'Saved. It will post at the scheduled time.' : 'Received. Posting to each channel; follow it under Posts.', 'done');
+    if (body.skippedDuplicates?.length) toast(`Skipped ${body.skippedDuplicates.map((c) => CHANNELS[c].label).join(', ')}: this exact video was already posted there.`);
     setTimeout(() => ($('uploadStatus').hidden = true), 6000);
     resetComposer();
     loadPosts();
@@ -318,7 +320,7 @@ async function loadPosts() {
         <div class="post-head">
           <div>
             <div class="post-title">${esc(p.title || p.description.split('\n')[0] || p.videoName)}<span class="pill st-${p.status}">${STATUS_LABEL[p.status] || p.status}</span></div>
-            <div class="mono">${when}</div>
+            <div class="mono">${when}${p.source?.type === 'tiktok' ? ` · from TikTok via ${esc(p.source.workflowName || 'workflow')}` : ''}</div>
           </div>
           <div class="post-actions">${actions}</div>
         </div>
@@ -342,6 +344,142 @@ $('posts').addEventListener('click', async (e) => {
       await api(`/api/posts/${id}/${act}`, { method: 'POST' });
     }
     loadPosts();
+  } catch (err) { toast(err.message, true); }
+});
+
+// ---------- Workflows ----------
+const MODE_LABEL = { new: 'New videos', backlog: 'Past videos', both: 'New + past videos' };
+const ITEM_LABEL = { queued: 'Queued', downloading: 'Downloading…', posting: 'Posting…', posted: 'Posted ✓', partial: 'Partly posted', failed: 'Failed', skipped: 'Skipped' };
+const wfDests = new Set(['youtube', 'facebook', 'instagram']);
+const openQueues = new Set();
+
+function renderWorkflowForm() {
+  if (!status) return;
+  const tt = status.connections.tiktok;
+  $('wfSource').innerHTML = tt ? `${badge('tiktok', 'sm')} TikTok · ${esc(tt.account)}` : 'Connect TikTok under Channels first. Workflows read your TikTok videos.';
+  $('wfCreate').disabled = !tt;
+  $('wfDests').innerHTML = ['youtube', 'facebook', 'instagram'].map((ch) => {
+    const ok = status.ready[ch];
+    const on = ok && wfDests.has(ch);
+    return `<label class="chip ${on ? 'checked' : ''} ${ok ? '' : 'disabled'}" title="${ok ? '' : 'Connect this channel first'}">
+      <input type="checkbox" value="${ch}" ${on ? 'checked' : ''} ${ok ? '' : 'disabled'} /> ${badge(ch, 'sm')} ${CHANNELS[ch].label}</label>`;
+  }).join('');
+}
+$('wfDests').addEventListener('change', (e) => {
+  e.target.checked ? wfDests.add(e.target.value) : wfDests.delete(e.target.value);
+  renderWorkflowForm();
+});
+
+$('wfForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const destinations = [...wfDests].filter((c) => status.ready[c]);
+  if (!destinations.length) return toast('Pick at least one platform to post to', true);
+  try {
+    await api('/api/workflows', { method: 'POST', body: JSON.stringify({
+      name: $('wfName').value,
+      mode: document.querySelector('input[name=wfMode]:checked').value,
+      destinations,
+      dailyLimit: $('wfDaily').value,
+      youtubePrivacy: $('wfYtPrivacy').value,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }) });
+    $('wfForm').reset();
+    $('newWorkflow').open = false;
+    toast('Workflow created. Checking your TikTok now.');
+    loadWorkflows();
+  } catch (err) { toast(err.message, true); }
+});
+
+function wfRow(w) {
+  const state = !w.enabled ? 'paused' : w.running ? 'checking' : 'active';
+  const label = { paused: 'Paused', checking: 'Checking…', active: 'Active' }[state];
+  const c = w.counts;
+  const parts = [
+    `<span><b>${c.posted}</b> posted</span>`,
+    `<span><b>${c.queued}</b> queued</span>`,
+    c.working ? `<span><b>${c.working}</b> in progress</span>` : '',
+    c.partial ? `<span><b>${c.partial}</b> partly posted</span>` : '',
+    c.failed ? `<span style="color:var(--fail)"><b>${c.failed}</b> failed</span>` : '',
+    c.skipped ? `<span><b>${c.skipped}</b> skipped</span>` : '',
+    w.mode !== 'new' ? `<span>past today <b>${w.backlogToday}/${w.dailyLimit}</b></span>` : '',
+  ].join('');
+  const queueOpen = openQueues.has(w.id);
+  return `<article class="post" data-wf="${w.id}">
+    <div class="post-head">
+      <div>
+        <div class="post-title">${esc(w.name)}<span class="pill st-${state}">${label}</span></div>
+        <div class="mono">${MODE_LABEL[w.mode]}${w.mode !== 'new' ? ` · ${w.dailyLimit} past/day` : ''} · ${w.lastRunAt ? 'checked ' + fmtTime(w.lastRunAt) : 'not checked yet'}</div>
+        <div class="wf-dests">${badge('tiktok', 'sm')}<span class="mono" style="align-self:center">→</span>${w.destinations.map((d) => badge(d, 'sm')).join('')}</div>
+      </div>
+      <div class="post-actions">
+        <button class="small" data-wfact="toggle">${w.enabled ? 'Pause' : 'Resume'}</button>
+        ${w.enabled ? `<button class="small" data-wfact="run">Check now</button>` : ''}
+        <button class="small" data-wfact="queue">${queueOpen ? 'Hide videos' : 'Videos'}</button>
+        <button class="small" data-wfact="delete">Delete</button>
+      </div>
+    </div>
+    <div class="wf-counts mono">${parts}</div>
+    ${w.lastError ? `<div class="stages"><div class="stage failed"><span></span><div class="why"><p>${esc(w.lastError)}</p>${w.lastErrorDetail ? `<details><summary>Details</summary><pre>${esc(w.lastErrorDetail)}</pre></details>` : ''}</div></div></div>` : ''}
+    ${queueOpen ? `<ul class="queue" id="queue-${w.id}"><li class="mono">Loading…</li></ul>` : ''}
+  </article>`;
+}
+
+async function loadQueue(id) {
+  const el = $('queue-' + id);
+  if (!el) return;
+  const items = await api(`/api/workflows/${id}/items`);
+  if (!items.length) { el.innerHTML = '<li class="mono">No TikTok videos found yet.</li>'; return; }
+  el.innerHTML = items.map((i) => {
+    const acts = [
+      i.status === 'queued' ? `<button class="small" data-item="skip" data-vid="${i.videoId}">Skip</button>` : '',
+      ['failed', 'skipped', 'partial'].includes(i.status) ? `<button class="small" data-item="queue" data-vid="${i.videoId}">${i.status === 'skipped' ? 'Queue' : 'Try again'}</button>` : '',
+      i.url ? `<a class="btn small" href="${esc(i.url)}" target="_blank" rel="noopener">TikTok ↗</a>` : '',
+    ].join('');
+    return `<li class="q-${i.status}">
+      <div class="cap">${esc(i.caption || '(no caption)')}</div>
+      <div class="acts">${acts}</div>
+      <div class="meta mono">${new Date(i.postedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} · ${i.kind === 'new' ? 'new' : 'past'} · ${ITEM_LABEL[i.status] || i.status}</div>
+      ${i.note ? `<div class="note mono">${esc(i.note)}${i.detail ? ` <details><summary>Details</summary><pre>${esc(i.detail)}</pre></details>` : ''}</div>` : ''}
+    </li>`;
+  }).join('');
+}
+
+let wfTimer;
+async function loadWorkflows() {
+  let list;
+  try { list = await api('/api/workflows'); } catch { return; }
+  const posted = list.reduce((n, w) => n + w.counts.posted, 0);
+  $('wfSummary').textContent = list.length ? `${list.length} workflow${list.length > 1 ? 's' : ''} · ${posted} videos cross-posted` : '';
+  $('workflows').innerHTML = list.length ? list.map(wfRow).join('') : '';
+  $('newWorkflow').open = $('newWorkflow').open || !list.length;
+  for (const id of openQueues) loadQueue(id).catch(() => {});
+  const busy = list.some((w) => w.running || w.counts.working);
+  clearTimeout(wfTimer);
+  wfTimer = setTimeout(loadWorkflows, busy ? 3000 : 15000);
+}
+
+$('workflows').addEventListener('click', async (e) => {
+  const card = e.target.closest('[data-wf]');
+  if (!card) return;
+  const id = card.dataset.wf;
+  const { wfact, item, vid } = e.target.dataset;
+  try {
+    if (wfact === 'toggle') {
+      const paused = e.target.textContent.trim() === 'Resume';
+      await api(`/api/workflows/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled: paused }) });
+    } else if (wfact === 'run') {
+      await api(`/api/workflows/${id}/run`, { method: 'POST' });
+      toast('Checking TikTok now…');
+    } else if (wfact === 'queue') {
+      openQueues.has(id) ? openQueues.delete(id) : openQueues.add(id);
+    } else if (wfact === 'delete') {
+      if (!confirm('Delete this workflow? Videos it already posted stay up, and they are still protected from being posted twice.')) return;
+      await api(`/api/workflows/${id}`, { method: 'DELETE' });
+      openQueues.delete(id);
+    } else if (item) {
+      await api(`/api/workflows/${id}/items/${vid}/${item}`, { method: 'POST' });
+    } else return;
+    loadWorkflows();
   } catch (err) { toast(err.message, true); }
 });
 
@@ -442,4 +580,5 @@ async function receiveSharedVideo() {
 
 loadStatus().catch((e) => toast(e.message, true));
 loadPosts();
+loadWorkflows();
 receiveSharedVideo();

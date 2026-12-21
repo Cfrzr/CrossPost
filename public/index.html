@@ -117,6 +117,49 @@
           <div class="progress"><div class="bar" id="uploadBar"></div></div>
         </div>
       </form>
+
+      <section id="workflowsSection">
+        <div class="section-head"><h2 class="micro">Workflows</h2><span class="mono" id="wfSummary"></span></div>
+        <p class="mono wf-intro">Post on TikTok as usual. Workflows check your TikTok every 5 minutes and cross-post new or past videos automatically. The same video is never posted twice to a platform.</p>
+        <div id="workflows"></div>
+
+        <details class="options" id="newWorkflow">
+          <summary>New workflow</summary>
+          <form id="wfForm" class="wf-form" autocomplete="off">
+            <div class="field">
+              <span>From</span>
+              <div id="wfSource" class="mono"></div>
+            </div>
+            <div class="field">
+              <span>Post to</span>
+              <div id="wfDests" class="chips"></div>
+            </div>
+            <div class="field">
+              <span>Which videos</span>
+              <div class="radios">
+                <label><input type="radio" name="wfMode" value="new" checked /> New videos, as I post them</label>
+                <label><input type="radio" name="wfMode" value="backlog" /> My past videos (backlog)</label>
+                <label><input type="radio" name="wfMode" value="both" /> Both</label>
+              </div>
+            </div>
+            <div class="options-grid">
+              <label>Past videos per day <input type="number" id="wfDaily" min="1" max="20" value="5" style="width:80px" /></label>
+              <label>YouTube
+                <select id="wfYtPrivacy">
+                  <option value="public">Public</option>
+                  <option value="unlisted">Unlisted</option>
+                  <option value="private">Private</option>
+                </select>
+              </label>
+            </div>
+            <label class="field" style="margin-top:var(--s3)">
+              <span>Name <em>optional</em></span>
+              <input id="wfName" maxlength="60" placeholder="e.g. TikTok to everything" />
+            </label>
+            <div><button type="submit" class="primary" id="wfCreate">Create workflow</button></div>
+          </form>
+        </details>
+      </section>
     </section>
 
     <!-- RIGHT: channels + posts -->
