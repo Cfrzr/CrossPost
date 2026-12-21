@@ -43,6 +43,13 @@ app.set('trust proxy', 1);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.get('/health', (req, res) => res.send('ok'));
+// Public pages (no login): privacy policy, terms, and TikTok's site-ownership file.
+app.get('/privacy', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy.html')));
+app.get('/terms', (req, res) => res.sendFile(path.join(__dirname, 'public', 'terms.html')));
+if (process.env.TIKTOK_VERIFY_FILE && process.env.TIKTOK_VERIFY_TEXT) {
+  app.get('/' + process.env.TIKTOK_VERIFY_FILE, (req, res) => res.type('text/plain').send(process.env.TIKTOK_VERIFY_TEXT));
+}
+
 auth.install(app, { secureCookies: ONLINE }); // must come before static files and routes
 app.use(express.static(path.join(__dirname, 'public')));
 
