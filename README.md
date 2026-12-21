@@ -1,1 +1,92 @@
-# CrossPost
+# Crosspost
+
+A personal, self-hosted multi-poster. Upload one video and its thumbnail, write one caption, and publish to **YouTube, Facebook, Instagram (Reels) and TikTok** now or on a schedule.
+
+Runs on your own computer at `http://localhost:3000`. Your keys and logins never leave your machine.
+
+---
+
+## 1. Run it (5 minutes)
+
+1. Install **Node.js 20 or newer** → https://nodejs.org (LTS).
+2. Unzip this folder, open a terminal in it, and run:
+   ```bash
+   npm install
+   cp .env.example .env      # Windows: copy .env.example .env
+   npm start
+   ```
+3. Open **http://localhost:3000**.
+
+Each channel shows **Needs setup** until you add its keys to `.env` (step 2 below). Restart with `npm start` after any `.env` change.
+
+---
+
+## 2. Connect each platform (one-time)
+
+Every platform requires you to register a free "developer app" that you own. This is what gives Crosspost permission to post for you. It takes about 10–20 minutes per platform. Set up the ones you need now and add the rest later.
+
+### YouTube
+1. Go to https://console.cloud.google.com and create a project.
+2. **APIs & Services → Library** → enable **YouTube Data API v3**.
+3. **OAuth consent screen** → User type **External** → add your Google account as a **Test user**.
+4. **Credentials → Create credentials → OAuth client ID**:
+   - Type: **Web application**
+   - Authorized redirect URI: `http://localhost:3000/auth/youtube/callback`
+5. Copy the Client ID and Secret into `.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
+6. **Recommended:** on the consent screen, click **Publish app** (switch to *In production*). In *Testing* mode, Google logs you out every 7 days. After publishing you'll see a "Google hasn't verified this app" warning at login. Click **Advanced → Continue**; it's your own app.
+
+> ⚠️ **Make your first test upload Unlisted** (Visibility options in the app). YouTube has historically locked API uploads from unaudited projects to Private, and Google's docs are currently inconsistent on whether that still applies. If your test video gets locked, apply through the free **YouTube API Services audit form** (https://support.google.com/youtube/contact/yt_api_form).
+> Custom thumbnails need a phone-verified channel: https://youtube.com/verify
+
+### Facebook + Instagram (one login covers both)
+**Before you start:** your Instagram account must be a **Business or Creator** account linked to your Facebook Page (Instagram app → Settings → Account type / Linked accounts).
+
+1. Go to https://developers.facebook.com → **My Apps → Create app** → choose type **Business**.
+2. Add the **Facebook Login for Business** product.
+   - Valid OAuth Redirect URI: `http://localhost:3000/auth/meta/callback`
+3. **App settings → Basic** → copy the App ID and App Secret into `.env` (`META_APP_ID`, `META_APP_SECRET`).
+4. **Facebook Login for Business → Configurations → Create**:
+   - Access token type: **User access token**
+   - Permissions: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, `instagram_content_publish`, `business_management`
+   - Copy the **Configuration ID** into `META_CONFIG_ID`.
+5. Leave the app in **Development mode**. As the app's admin, you can use every permission without App Review.
+6. Click **Connect** in Crosspost and select your Page and Instagram account. If you manage several Pages, choose the posting Page from the dropdown.
+
+### TikTok
+1. Go to https://developers.tiktok.com → **Manage apps → Connect an app**.
+2. Add the **Login Kit** and **Content Posting API** products. Turn on **Direct Post**.
+3. Scopes: `user.info.basic`, `video.publish`.
+4. Redirect URI: `http://localhost:3000/auth/tiktok/callback`.
+   *If TikTok requires an https address,* run a free tunnel such as `ngrok http 3000`. Set `BASE_URL` in `.env` to the https URL it gives you, and use `https://<that-url>/auth/<platform>/callback` for **all** platforms' redirect URIs.
+5. Copy the Client Key and Secret into `.env` (`TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`).
+6. While testing, use the app's **Sandbox** and add your TikTok account as a target user.
+
+> ⚠️ **TikTok public posting needs approval.** Until TikTok audits your app, posts are forced to **Only me** and your TikTok account must be set to **Private** when posting. Once your posts work in private, submit the app for review in the TikTok portal (they want a short demo video of the app). After approval, Public posting works with no code changes.
+
+---
+
+## 3. Using it
+
+- **Video:** drag it in (MP4 recommended; vertical 9:16 suits Reels, TikTok and Shorts).
+- **Thumbnail (optional):** used by YouTube and Facebook. The Instagram and TikTok APIs don't accept uploaded cover images, so those use a frame from the video.
+- **Title:** used by YouTube and Facebook. **Caption** goes to every channel (2,200-character limit on IG and TikTok).
+- **Schedule:** toggle it on and pick a time. The app must be **running** at that time. If your computer was off, the post goes out the next time you start the app.
+- **Posts list:** shows live status per channel, with links to the published posts. If one channel fails, **Retry failed** re-sends only that channel.
+
+Uploaded videos are kept in `data/uploads/` until every channel succeeds, then deleted automatically. Your logins are stored in `data/db.json`. Keep that file private.
+
+## Running it online (Railway)
+Set these variables on the host: `APP_PASSWORD` (required: the app won't start online without it), `BASE_URL=https://your-domain`, `DATA_DIR=/data` (mount a volume at `/data`), plus your platform keys. Update every platform's redirect URI to `https://your-domain/auth/<youtube|meta|tiktok>/callback`. For the full walkthrough, see the "Put it online" section of the install guide.
+
+## Limits worth knowing
+| | Notes |
+|---|---|
+| YouTube | ~100 uploads/day default quota. Videos under 3 minutes in vertical format become Shorts automatically. |
+| Facebook | Page video upload, 1 GB max with this method |
+| Instagram | Posted as a Reel (also shared to feed). About 100 API posts per 24h. |
+| TikTok | ~15 posts/day per account. Private-only until the app is audited. |
+
+## Troubleshooting
+- **"Sign-in expired"**: click Disconnect, then Connect.
+- **Instagram tile says "No IG linked"**: the selected Facebook Page has no Business/Creator Instagram account attached. Link it in Meta Business Suite, then reconnect.
+- Errors appear under each post in the list, with the platform's own message.

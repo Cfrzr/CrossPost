@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Crosspost</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">⇉</span> Crosspost</div>
+    <div class="sub">One upload. Every channel.</div>
+    <form method="POST" action="/logout" id="logoutForm" class="logout" hidden><button class="link" type="submit">Sign out</button></form>
+  </header>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <main>
+    <!-- Connections -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Channels</h2>
+      </div>
+      <div id="connections" class="connections"></div>
+      <div id="pagePicker" class="page-picker" hidden>
+        <label>Facebook Page <select id="pageSelect"></select></label>
+      </div>
+    </section>
+
+    <!-- Composer -->
+    <section class="card">
+      <div class="card-head"><h2>New post</h2></div>
+      <form id="composer" autocomplete="off">
+        <div class="media-row">
+          <label class="drop" id="videoDrop">
+            <input type="file" id="videoInput" accept="video/mp4,video/quicktime,video/webm,video/*" hidden />
+            <div class="drop-empty">
+              <div class="drop-icon">▶</div>
+              <strong>Drop your video</strong>
+              <span>or click to browse · MP4 / MOV</span>
+            </div>
+            <video id="videoPreview" muted playsinline hidden></video>
+            <div class="file-meta" id="videoMeta" hidden></div>
+          </label>
+
+          <label class="drop thumb" id="thumbDrop">
+            <input type="file" id="thumbInput" accept="image/png,image/jpeg" hidden />
+            <div class="drop-empty">
+              <div class="drop-icon">▣</div>
+              <strong>Thumbnail</strong>
+              <span>optional · PNG / JPG</span>
+            </div>
+            <img id="thumbPreview" alt="" hidden />
+            <button type="button" class="clear" id="thumbClear" hidden title="Remove thumbnail">×</button>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Title <em>YouTube &amp; Facebook</em></span>
+          <input id="title" maxlength="100" placeholder="Give it a title" />
+        </label>
+
+        <label class="field">
+          <span>Description / caption <em id="count">0 / 2200</em></span>
+          <textarea id="description" rows="5" placeholder="Write your caption, hashtags, links…"></textarea>
+        </label>
+
+        <div class="field">
+          <span>Post to</span>
+          <div id="targets" class="targets"></div>
+        </div>
+
+        <details class="options">
+          <summary>Visibility options</summary>
+          <div class="options-grid">
+            <label>YouTube
+              <select id="youtubePrivacy">
+                <option value="public">Public</option>
+                <option value="unlisted">Unlisted</option>
+                <option value="private">Private</option>
+              </select>
+            </label>
+            <label>TikTok
+              <select id="tiktokPrivacy">
+                <option value="PUBLIC_TO_EVERYONE">Public</option>
+                <option value="FOLLOWER_OF_CREATOR">Followers</option>
+                <option value="MUTUAL_FOLLOW_FRIENDS">Friends</option>
+                <option value="SELF_ONLY">Only me</option>
+              </select>
+            </label>
+          </div>
+        </details>
+
+        <div class="actions">
+          <div class="when">
+            <label class="switch">
+              <input type="checkbox" id="scheduleToggle" />
+              <span class="slider"></span>
+              <span class="switch-label">Schedule</span>
+            </label>
+            <input type="datetime-local" id="scheduleAt" hidden />
+          </div>
+          <button type="submit" class="primary" id="submitBtn">Post now</button>
+        </div>
+        <div class="progress" id="progress" hidden><div class="bar" id="progressBar"></div></div>
+      </form>
+    </section>
+
+    <!-- Queue -->
+    <section class="card">
+      <div class="card-head"><h2>Posts</h2></div>
+      <div id="posts" class="posts"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

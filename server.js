@@ -1,0 +1,266 @@
+require('dotenv').config();
+const express = require('express');
+const multer = require('multer');
+const crypto = require('crypto');
+const path = require('path');
+const fs = require('fs');
+
+const { state, save, DATA_DIR } = require('./lib/db');
+const youtube = require('./lib/youtube');
+const meta = require('./lib/meta');
+const tiktok = require('./lib/tiktok');
+const auth = require('./lib/auth');
+
+const PORT = process.env.PORT || 3000;
+const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+
+// Connection providers (what you log in to) vs. channels (where posts go)
+const providers = { youtube, meta, tiktok };
+const channels = {
+  youtube: { publish: youtube.publish, provider: 'youtube' },
+  facebook: { publish: meta.facebook.publish, provider: 'meta' },
+  instagram: { publish: meta.instagram.publish, provider: 'meta' },
+  tiktok: { publish: tiktok.publish, provider: 'tiktok' },
+};
+
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (req, file, cb) => cb(null, crypto.randomUUID() + path.extname(file.originalname).toLowerCase()),
+  }),
+});
+
+const ONLINE = BASE_URL.startsWith('https://');
+if (ONLINE && !auth.enabled()) {
+  console.error('\n  Refusing to start: set APP_PASSWORD before putting Crosspost online.\n');
+  process.exit(1);
+}
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
+app.get('/health', (req, res) => res.send('ok'));
+auth.install(app, { secureCookies: ONLINE }); // must come before static files and routes
+app.use(express.static(path.join(__dirname, 'public')));
+
+// ---------------- OAuth ----------------
+const pending = new Map();
+const redirectUri = (p) => `${BASE_URL}/auth/${p}/callback`;
+
+app.get('/auth/:provider', (req, res) => {
+  const p = providers[req.params.provider];
+  if (!p) return res.status(404).send('Unknown provider');
+  if (!p.configured()) return res.redirect('/?error=' + encodeURIComponent(`Add the ${req.params.provider} keys to your .env file first`));
+  const s = crypto.randomBytes(16).toString('hex');
+  pending.set(s, { provider: req.params.provider, at: Date.now() });
+  res.redirect(p.authUrl(s, redirectUri(req.params.provider)));
+});
+
+app.get('/auth/:provider/callback', async (req, res) => {
+  const name = req.params.provider;
+  const p = providers[name];
+  const st = pending.get(req.query.state);
+  pending.delete(req.query.state);
+  try {
+    if (!p) throw new Error('Unknown provider');
+    if (req.query.error) throw new Error(req.query.error_description || req.query.error);
+    if (!st || st.provider !== name || Date.now() - st.at > 15 * 60_000) throw new Error('Login session expired — try again');
+    await p.handleCallback(req.query.code, redirectUri(name));
+    res.redirect('/?connected=' + name);
+  } catch (e) {
+    console.error(`[auth ${name}]`, e);
+    res.redirect('/?error=' + encodeURIComponent(e.message));
+  }
+});
+
+// ---------------- API ----------------
+function publicConnections() {
+  const c = state.connections;
+  return {
+    youtube: c.youtube ? { account: c.youtube.account } : null,
+    tiktok: c.tiktok ? { account: c.tiktok.account } : null,
+    meta: c.meta
+      ? {
+          selectedPageId: c.meta.selectedPageId,
+          pages: c.meta.pages.map((p) => ({ id: p.id, name: p.name, ig: p.ig ? p.ig.username : null })),
+        }
+      : null,
+  };
+}
+
+function channelReady(ch) {
+  if (ch === 'instagram') {
+    try { return !!meta.selectedPage().ig; } catch { return false; }
+  }
+  return !!state.connections[channels[ch].provider];
+}
+
+app.get('/api/status', (req, res) => {
+  res.json({
+    configured: { youtube: youtube.configured(), meta: meta.configured(), tiktok: tiktok.configured() },
+    passwordProtected: auth.enabled(),
+    connections: publicConnections(),
+    ready: Object.fromEntries(Object.keys(channels).map((c) => [c, channelReady(c)])),
+  });
+});
+
+app.post('/api/meta/page', (req, res) => {
+  const m = state.connections.meta;
+  if (!m || !m.pages.some((p) => p.id === req.body.pageId)) return res.status(400).json({ error: 'Unknown page' });
+  m.selectedPageId = req.body.pageId;
+  save();
+  res.json({ ok: true });
+});
+
+app.delete('/api/connections/:provider', (req, res) => {
+  delete state.connections[req.params.provider];
+  save();
+  res.json({ ok: true });
+});
+
+const fileInfo = (f) => f && { path: f.path, name: f.originalname, mime: f.mimetype, size: f.size };
+
+function removeFiles(post) {
+  for (const f of [post.video, post.thumbnail]) if (f) fs.rm(f.path, { force: true }, () => {});
+}
+
+app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]), (req, res) => {
+  const video = req.files?.video?.[0];
+  const thumb = req.files?.thumbnail?.[0];
+  const cleanup = () => [video, thumb].forEach((f) => f && fs.rm(f.path, { force: true }, () => {}));
+
+  let targets;
+  try { targets = JSON.parse(req.body.channels || '[]'); } catch { targets = []; }
+  targets = targets.filter((c) => channels[c]);
+
+  if (!video) { cleanup(); return res.status(400).json({ error: 'Add a video' }); }
+  if (!targets.length) { cleanup(); return res.status(400).json({ error: 'Pick at least one channel' }); }
+  const notReady = targets.filter((c) => !channelReady(c));
+  if (notReady.length) { cleanup(); return res.status(400).json({ error: `Not connected: ${notReady.join(', ')}` }); }
+
+  let scheduledAt = null;
+  if (req.body.scheduledAt) {
+    const t = new Date(req.body.scheduledAt);
+    if (isNaN(t) || t.getTime() < Date.now() - 60_000) { cleanup(); return res.status(400).json({ error: 'Pick a schedule time in the future' }); }
+    scheduledAt = t.toISOString();
+  }
+
+  const post = {
+    id: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+    scheduledAt,
+    status: scheduledAt ? 'scheduled' : 'queued',
+    title: (req.body.title || '').trim(),
+    description: (req.body.description || '').trim(),
+    options: {
+      youtubePrivacy: req.body.youtubePrivacy || 'public',
+      tiktokPrivacy: req.body.tiktokPrivacy || 'PUBLIC_TO_EVERYONE',
+    },
+    video: fileInfo(video),
+    thumbnail: fileInfo(thumb),
+    channels: targets,
+    results: Object.fromEntries(targets.map((c) => [c, { status: 'pending' }])),
+  };
+  state.posts.unshift(post);
+  save();
+  if (!scheduledAt) runPost(post);
+  res.json({ ok: true, id: post.id });
+});
+
+app.get('/api/posts', (req, res) => {
+  res.json(state.posts.map(({ video, thumbnail, ...p }) => ({
+    ...p,
+    videoName: video?.name,
+    hasThumbnail: !!thumbnail,
+    filesKept: !!video && fs.existsSync(video.path),
+  })));
+});
+
+app.post('/api/posts/:id/retry', (req, res) => {
+  const post = state.posts.find((p) => p.id === req.params.id);
+  if (!post) return res.status(404).json({ error: 'Not found' });
+  if (!fs.existsSync(post.video.path)) return res.status(400).json({ error: 'The video file was already cleaned up — post it again' });
+  runPost(post);
+  res.json({ ok: true });
+});
+
+app.post('/api/posts/:id/now', (req, res) => {
+  const post = state.posts.find((p) => p.id === req.params.id);
+  if (!post || post.status !== 'scheduled') return res.status(400).json({ error: 'Only scheduled posts can be sent now' });
+  runPost(post);
+  res.json({ ok: true });
+});
+
+app.delete('/api/posts/:id', (req, res) => {
+  const i = state.posts.findIndex((p) => p.id === req.params.id);
+  if (i === -1) return res.status(404).json({ error: 'Not found' });
+  const post = state.posts[i];
+  if (running.has(post.id)) return res.status(400).json({ error: 'Still posting — wait for it to finish' });
+  removeFiles(post);
+  state.posts.splice(i, 1);
+  save();
+  res.json({ ok: true });
+});
+
+// ---------------- Posting engine ----------------
+const running = new Set();
+
+async function runPost(post) {
+  if (running.has(post.id)) return;
+  running.add(post.id);
+  post.status = 'posting';
+  post.startedAt = new Date().toISOString();
+  save();
+
+  await Promise.all(post.channels.map(async (ch) => {
+    const r = post.results[ch];
+    if (r.status === 'done') return;
+    Object.assign(r, { status: 'posting', error: null, warning: null });
+    save();
+    try {
+      const out = await channels[ch].publish(post);
+      Object.assign(r, { status: 'done', url: out.url || null, id: out.id || null, warning: out.warning || null, at: new Date().toISOString() });
+    } catch (e) {
+      console.error(`[post ${post.id} → ${ch}]`, e);
+      Object.assign(r, { status: 'failed', error: e.message });
+    }
+    save();
+  }));
+
+  const results = Object.values(post.results);
+  const done = results.filter((r) => r.status === 'done').length;
+  post.status = done === results.length ? 'done' : done ? 'partial' : 'failed';
+  post.finishedAt = new Date().toISOString();
+  // Keep files around if anything failed so you can hit Retry; otherwise free the disk.
+  if (post.status === 'done') removeFiles(post);
+  running.delete(post.id);
+  save();
+}
+
+// Anything that was mid-upload when the app closed gets marked as failed (Retry will pick it up).
+for (const post of state.posts) {
+  if (post.status === 'posting' || post.status === 'queued') {
+    for (const r of Object.values(post.results)) {
+      if (r.status === 'posting' || r.status === 'pending') Object.assign(r, { status: 'failed', error: 'Interrupted — the app was closed while posting' });
+    }
+    post.status = Object.values(post.results).some((r) => r.status === 'done') ? 'partial' : 'failed';
+  }
+}
+save();
+
+// Scheduler: check every 20 seconds. Scheduled posts missed while the app was off go out on next start.
+setInterval(() => {
+  const now = Date.now();
+  for (const post of state.posts) {
+    if (post.status === 'scheduled' && new Date(post.scheduledAt).getTime() <= now) runPost(post);
+  }
+}, 20_000);
+
+// With a password set, accept outside connections (needed on a host); otherwise stay local-only.
+const HOST = auth.enabled() ? '0.0.0.0' : '127.0.0.1';
+app.listen(PORT, HOST, () => {
+  console.log(`\n  Crosspost is running → ${BASE_URL}${auth.enabled() ? ' (password protected)' : ''}\n`);
+});
