@@ -5,7 +5,8 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 
-const { state, save, DATA_DIR } = require('./lib/db');
+const { state, save, DATA_DIR, userConn } = require('./lib/db');
+const users = require('./lib/users');
 const youtube = require('./lib/youtube');
 const meta = require('./lib/meta');
 const tiktok = require('./lib/tiktok');
@@ -39,6 +40,8 @@ if (ONLINE && !auth.enabled()) {
   process.exit(1);
 }
 
+users.ensureUsers();
+
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json());
@@ -63,7 +66,7 @@ app.get('/auth/:provider', (req, res) => {
   if (!p) return res.status(404).send('Unknown provider');
   if (!p.configured()) return res.redirect('/?error=' + encodeURIComponent(`Add the ${req.params.provider} keys to your .env file first`));
   const s = crypto.randomBytes(16).toString('hex');
-  pending.set(s, { provider: req.params.provider, at: Date.now() });
+  pending.set(s, { provider: req.params.provider, at: Date.now(), userId: req.user.id });
   res.redirect(p.authUrl(s, redirectUri(req.params.provider)));
 });
 
@@ -76,7 +79,8 @@ app.get('/auth/:provider/callback', async (req, res) => {
     if (!p) throw new Error('Unknown provider');
     if (req.query.error) throw new Error(req.query.error_description || req.query.error);
     if (!st || st.provider !== name || Date.now() - st.at > 15 * 60_000) throw new Error('Login session expired — try again');
-    await p.handleCallback(req.query.code, redirectUri(name));
+    if (st.userId !== req.user.id) throw new Error('Signed-in user changed during login. Try again.');
+    await p.handleCallback(req.query.code, redirectUri(name), req.user.id);
     res.redirect('/?connected=' + name);
   } catch (e) {
     console.error(`[auth ${name}]`, e);
@@ -85,8 +89,8 @@ app.get('/auth/:provider/callback', async (req, res) => {
 });
 
 // ---------------- API ----------------
-function publicConnections() {
-  const c = state.connections;
+function publicConnections(userId) {
+  const c = userConn(userId);
   return {
     youtube: c.youtube ? { account: c.youtube.account } : null,
     tiktok: c.tiktok ? { account: c.tiktok.account } : null,
@@ -99,24 +103,25 @@ function publicConnections() {
   };
 }
 
-function channelReady(ch) {
+function channelReady(ch, userId) {
   if (ch === 'instagram') {
-    try { return !!meta.selectedPage().ig; } catch { return false; }
+    try { return !!meta.selectedPage(userId).ig; } catch { return false; }
   }
-  return !!state.connections[channels[ch].provider];
+  return !!userConn(userId)[channels[ch].provider];
 }
 
 app.get('/api/status', (req, res) => {
   res.json({
     configured: { youtube: youtube.configured(), meta: meta.configured(), tiktok: tiktok.configured() },
     passwordProtected: auth.enabled(),
-    connections: publicConnections(),
-    ready: Object.fromEntries(Object.keys(channels).map((c) => [c, channelReady(c)])),
+    user: users.publicUser(req.user),
+    connections: publicConnections(req.user.id),
+    ready: Object.fromEntries(Object.keys(channels).map((c) => [c, channelReady(c, req.user.id)])),
   });
 });
 
 app.post('/api/meta/page', (req, res) => {
-  const m = state.connections.meta;
+  const m = userConn(req.user.id).meta;
   if (!m || !m.pages.some((p) => p.id === req.body.pageId)) return res.status(400).json({ error: 'Unknown page' });
   m.selectedPageId = req.body.pageId;
   save();
@@ -124,10 +129,12 @@ app.post('/api/meta/page', (req, res) => {
 });
 
 app.delete('/api/connections/:provider', (req, res) => {
-  delete state.connections[req.params.provider];
+  delete userConn(req.user.id)[req.params.provider];
   save();
   res.json({ ok: true });
 });
+
+const ownPost = (req) => state.posts.find((p) => p.id === req.params.id && p.userId === req.user.id);
 
 const fileInfo = (f) => f && { path: f.path, name: f.originalname, mime: f.mimetype, size: f.size };
 
@@ -146,7 +153,7 @@ app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 't
 
   if (!video) { cleanup(); return res.status(400).json({ error: 'Add a video' }); }
   if (!targets.length) { cleanup(); return res.status(400).json({ error: 'Pick at least one channel' }); }
-  const notReady = targets.filter((c) => !channelReady(c));
+  const notReady = targets.filter((c) => !channelReady(c, req.user.id));
   if (notReady.length) { cleanup(); return res.status(400).json({ error: `Not connected: ${notReady.join(', ')}` }); }
 
   let scheduledAt = null;
@@ -158,6 +165,7 @@ app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 't
 
   const post = {
     id: crypto.randomUUID(),
+    userId: req.user.id,
     createdAt: new Date().toISOString(),
     scheduledAt,
     status: scheduledAt ? 'scheduled' : 'queued',
@@ -179,7 +187,7 @@ app.post('/api/posts', upload.fields([{ name: 'video', maxCount: 1 }, { name: 't
 });
 
 app.get('/api/posts', (req, res) => {
-  res.json(state.posts.map(({ video, thumbnail, ...p }) => ({
+  res.json(state.posts.filter((p) => p.userId === req.user.id).map(({ video, thumbnail, ...p }) => ({
     ...p,
     videoName: video?.name,
     hasThumbnail: !!thumbnail,
@@ -188,7 +196,7 @@ app.get('/api/posts', (req, res) => {
 });
 
 app.post('/api/posts/:id/retry', (req, res) => {
-  const post = state.posts.find((p) => p.id === req.params.id);
+  const post = ownPost(req);
   if (!post) return res.status(404).json({ error: 'Not found' });
   if (!fs.existsSync(post.video.path)) return res.status(400).json({ error: 'The video file was already cleaned up — post it again' });
   runPost(post);
@@ -196,19 +204,55 @@ app.post('/api/posts/:id/retry', (req, res) => {
 });
 
 app.post('/api/posts/:id/now', (req, res) => {
-  const post = state.posts.find((p) => p.id === req.params.id);
+  const post = ownPost(req);
   if (!post || post.status !== 'scheduled') return res.status(400).json({ error: 'Only scheduled posts can be sent now' });
   runPost(post);
   res.json({ ok: true });
 });
 
 app.delete('/api/posts/:id', (req, res) => {
-  const i = state.posts.findIndex((p) => p.id === req.params.id);
+  const i = state.posts.findIndex((p) => p.id === req.params.id && p.userId === req.user.id);
   if (i === -1) return res.status(404).json({ error: 'Not found' });
   const post = state.posts[i];
   if (running.has(post.id)) return res.status(400).json({ error: 'Still posting — wait for it to finish' });
   removeFiles(post);
   state.posts.splice(i, 1);
+  save();
+  res.json({ ok: true });
+});
+
+// ---------------- Account & users ----------------
+const adminOnly = (req, res, next) => (req.user?.admin ? next() : res.status(403).json({ error: 'Only the admin can do this' }));
+
+app.post('/api/account/password', (req, res) => {
+  if (!users.checkPassword(req.body.current, req.user.pass)) return res.status(400).json({ error: 'Current password is wrong' });
+  try { users.setPassword(req.user, req.body.next); res.json({ ok: true }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.get('/api/users', adminOnly, (req, res) => res.json(state.users.map(users.publicUser)));
+
+app.post('/api/users', adminOnly, (req, res) => {
+  try { res.json(users.publicUser(users.createUser(req.body.username, req.body.password))); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.post('/api/users/:id/password', adminOnly, (req, res) => {
+  const u = users.byId(req.params.id);
+  if (!u) return res.status(404).json({ error: 'Not found' });
+  try { users.setPassword(u, req.body.password); res.json({ ok: true }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.delete('/api/users/:id', adminOnly, (req, res) => {
+  const u = users.byId(req.params.id);
+  if (!u) return res.status(404).json({ error: 'Not found' });
+  if (u.id === req.user.id) return res.status(400).json({ error: "You can't remove your own account" });
+  if (state.posts.some((p) => p.userId === u.id && running.has(p.id))) return res.status(400).json({ error: 'They have a post uploading right now. Try again shortly.' });
+  for (const p of state.posts.filter((p) => p.userId === u.id)) removeFiles(p);
+  state.posts = state.posts.filter((p) => p.userId !== u.id);
+  delete state.connections[u.id];
+  state.users = state.users.filter((x) => x.id !== u.id);
   save();
   res.json({ ok: true });
 });

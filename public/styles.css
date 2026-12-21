@@ -39,7 +39,12 @@ body { background: var(--paper); color: var(--ink); font: 400 15px/24px var(--f-
 .band { background: var(--dominant); color: var(--dominant-ink); }
 .band-inner { max-width: 1280px; margin: 0 auto; padding: var(--s4) var(--s4) var(--s3); display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3); }
 .band .micro { color: color-mix(in srgb, var(--dominant-ink) 70%, var(--dominant)); margin-top: var(--s1); }
-.band button.link { color: var(--dominant-ink); }
+
+.who { display: flex; align-items: center; gap: var(--s2); color: var(--dominant-ink); }
+.who .mono { color: color-mix(in srgb, var(--dominant-ink) 70%, var(--dominant)); }
+.who button.link { color: var(--dominant-ink); }
+.stack { display: grid; gap: var(--s1); }
+.stack p { margin: 0; }
 
 /* ---------- Layout ---------- */
 .layout { max-width: 1280px; margin: 0 auto; padding: var(--s6) var(--s4) var(--s12); display: grid; grid-template-columns: 3fr 2fr; gap: var(--s8); align-items: start; }

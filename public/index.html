@@ -16,7 +16,11 @@
         <h1 class="display">Crosspost</h1>
         <p class="micro">One upload · every channel</p>
       </div>
-      <form method="POST" action="/logout" id="logoutForm" hidden><button class="link" type="submit">Sign out</button></form>
+      <div class="who" id="who" hidden>
+        <span class="mono" id="whoami"></span>
+        <button class="link" type="button" id="accountBtn">Account</button>
+        <form method="POST" action="/logout"><button class="link" type="submit">Sign out</button></form>
+      </div>
     </div>
   </header>
 
@@ -109,6 +113,27 @@
 
     <!-- RIGHT: channels + posts -->
     <aside class="col">
+      <section id="accountPanel" hidden>
+        <div class="section-head"><h2 class="micro">Account</h2><button class="link" type="button" id="accountClose">Close</button></div>
+        <form id="pwForm" class="stack">
+          <p class="name">Change your password</p>
+          <input type="password" id="pwCurrent" placeholder="Current password" autocomplete="current-password" required />
+          <input type="password" id="pwNext" placeholder="New password (8+ characters)" autocomplete="new-password" minlength="8" required />
+          <div><button type="submit" class="small">Update password</button></div>
+        </form>
+        <div id="adminArea" hidden>
+          <p class="name" style="margin-top:var(--s3)">People who can sign in</p>
+          <ul class="list" id="userList"></ul>
+          <form id="addUserForm" class="stack" style="margin-top:var(--s2)">
+            <p class="name">Add a person</p>
+            <input id="newUser" placeholder="Username (e.g. sam)" autocapitalize="none" required />
+            <input type="password" id="newPass" placeholder="Their starting password (8+ characters)" autocomplete="new-password" minlength="8" required />
+            <div><button type="submit" class="small">Add person</button></div>
+            <p class="mono">They sign in at this same address and connect their own channels. They can't see yours.</p>
+          </form>
+        </div>
+      </section>
+
       <section>
         <div class="section-head"><h2 class="micro">Channels</h2></div>
         <ul class="list" id="connections"></ul>

@@ -35,7 +35,8 @@ async function api(path, opts = {}) {
 // ---------- Channels ----------
 async function loadStatus() {
   status = await api('/api/status');
-  $('logoutForm').hidden = !status.passwordProtected;
+  $('who').hidden = !status.passwordProtected;
+  $('whoami').textContent = status.user ? status.user.username : '';
   renderConnections();
   renderTargets();
 }
@@ -341,6 +342,65 @@ $('posts').addEventListener('click', async (e) => {
       await api(`/api/posts/${id}/${act}`, { method: 'POST' });
     }
     loadPosts();
+  } catch (err) { toast(err.message, true); }
+});
+
+// ---------- Account panel ----------
+async function openAccount() {
+  $('accountPanel').hidden = false;
+  $('adminArea').hidden = !status?.user?.admin;
+  if (status?.user?.admin) await loadUsers();
+  $('accountPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('accountBtn').addEventListener('click', openAccount);
+$('accountClose').addEventListener('click', () => ($('accountPanel').hidden = true));
+
+$('pwForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/account/password', { method: 'POST', body: JSON.stringify({ current: $('pwCurrent').value, next: $('pwNext').value }) });
+    $('pwForm').reset();
+    toast('Password updated ✓');
+  } catch (err) { toast(err.message, true); }
+});
+
+async function loadUsers() {
+  const list = await api('/api/users');
+  $('userList').innerHTML = list.map((u) => `<li>
+    <div class="grow">
+      <div class="name">${esc(u.username)}${u.admin ? ' <span class="mono">· admin</span>' : ''}${u.id === status.user.id ? ' <span class="mono">· you</span>' : ''}</div>
+      <div class="acct">Added ${fmtTime(u.createdAt)}</div>
+    </div>
+    ${u.id === status.user.id ? '' : `<button class="small" data-reset="${u.id}" data-name="${esc(u.username)}">Reset password</button>
+    <button class="small" data-remove="${u.id}" data-name="${esc(u.username)}">Remove</button>`}
+  </li>`).join('');
+}
+
+$('userList').addEventListener('click', async (e) => {
+  const { reset, remove, name } = e.target.dataset;
+  try {
+    if (reset) {
+      const pw = prompt(`New password for ${name} (8+ characters):`);
+      if (!pw) return;
+      await api(`/api/users/${reset}/password`, { method: 'POST', body: JSON.stringify({ password: pw }) });
+      toast(`Password reset for ${name}`);
+    }
+    if (remove) {
+      if (!confirm(`Remove ${name}? Their connections and post history are deleted. Videos already published stay up.`)) return;
+      await api(`/api/users/${remove}`, { method: 'DELETE' });
+      toast(`${name} removed`);
+      loadUsers();
+    }
+  } catch (err) { toast(err.message, true); }
+});
+
+$('addUserForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const u = await api('/api/users', { method: 'POST', body: JSON.stringify({ username: $('newUser').value, password: $('newPass').value }) });
+    $('addUserForm').reset();
+    toast(`${u.username} can now sign in ✓`);
+    loadUsers();
   } catch (err) { toast(err.message, true); }
 });
 

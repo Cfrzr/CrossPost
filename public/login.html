@@ -22,10 +22,14 @@
     <h2 class="micro">Sign in</h2>
     <form method="POST" action="/login">
       <label class="field" style="margin:0">
-        <span>Password</span>
-        <input type="password" name="password" autofocus required autocomplete="current-password" />
+        <span>Username</span>
+        <input name="username" autofocus required autocomplete="username" autocapitalize="none" />
       </label>
-      <div class="err" id="err" hidden>Wrong password. Try again.</div>
+      <label class="field" style="margin:0">
+        <span>Password</span>
+        <input type="password" name="password" required autocomplete="current-password" />
+      </label>
+      <div class="err" id="err" hidden>Wrong username or password. Try again.</div>
       <button class="primary" type="submit">Sign in</button>
     </form>
   </main>
