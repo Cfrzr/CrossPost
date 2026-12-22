@@ -2,14 +2,15 @@
   {
     "version": "2.7",
     "date": "2026-12-21",
-    "title": "Safer accounts, and your data in your hands",
+    "title": "A homepage, open sign-up and safer accounts",
     "notes": [
       "Two-step sign-in: turn it on under Account to need a code from your phone as well as your password.",
       "Channel logins are now encrypted where they're stored, backups included.",
       "Disconnecting a channel cancels Crosspost's access at the platform and deletes what was read from it.",
       "Account also shows your recent sign-ins, signs out your other devices, downloads your data, and deletes your account.",
       "New passwords need 12 characters. Yours keeps working until you change it.",
-      "New homepage, privacy policy and terms. You'll be asked to agree to them once.",
+      "A new homepage explains Crosspost, with a demo to try. Visitors can create their own account with a username or email. Admins can turn that off on the Admin page.",
+      "New privacy policy and terms. You'll be asked to agree to them once.",
       "You can mark YouTube videos as made for kids."
     ]
   },

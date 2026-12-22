@@ -16,26 +16,66 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/styles.css" />
   <script src="/home.js"></script>
+  <script src="/demo.js" defer></script>
 </head>
 <body>
   <div class="site">
     <nav class="site-nav" aria-label="Site"><a class="wordmark" href="/about">Crosspost<span class="title-dot">.</span></a>
-      <span class="site-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span></nav>
+      <span class="site-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/login.html">Sign in</a></span></nav>
     <header class="site-hero">
       <h1 class="display">One upload, every channel</h1>
-      <p>Crosspost takes one video and publishes it to your own YouTube, Facebook, Instagram and TikTok accounts. Write the title and caption once, pick the channels, and post now or on a schedule.</p>
-      <div><a class="btn primary" href="/login.html">Sign in</a></div>
-      <p class="mono">Crosspost is a small private tool. Accounts are by invitation.</p>
+      <p>Crosspost publishes one video to your YouTube, Facebook, Instagram and TikTok accounts. Write the title and caption once, pick the channels, and post now or on a schedule.</p>
+      <div class="cta"><!--signup--><a class="btn primary" href="/signup.html">Create an account</a><!--/signup--><a class="btn" href="/login.html">Sign in</a></div>
     </header>
-    <picture><source media="(max-width: 700px)" srcset="/site/app-phone.png" /><img class="site-shot" src="/site/app.png" alt="The Post screen: a video, its title and caption, and four connected channels" width="1280" height="800" /></picture>
+
+    <section class="panel demo" aria-labelledby="demoTitle">
+      <div class="section-head"><h2 class="micro" id="demoTitle">Try it</h2><span class="mono">A demo. Nothing is really posted.</span></div>
+      <form class="demo-grid" id="demo" autocomplete="off">
+        <div class="demo-video"><svg viewBox="0 0 180 320" role="img" aria-label="Sample video: a tent beside a lake at sunset"><rect width="180" height="320" fill="#e7b98a"/><rect width="180" height="90" fill="#d99068"/><circle cx="122" cy="118" r="22" fill="#fbe9cf"/><path d="M0 150 40 104 74 142 112 96 180 156V190H0Z" fill="#7d6a58"/><path d="M0 170 52 140 96 168 140 146 180 166V200H0Z" fill="#4f5a3c"/><rect y="188" width="180" height="70" fill="#8fa39a"/><path d="M96 200h52M104 212h36M110 224h24" stroke="#fbe9cf" stroke-width="4" stroke-linecap="round"/><path d="M0 246 60 232 180 254V320H0Z" fill="#3a4029"/><path d="M22 288 60 226 98 288Z" fill="#a9532f"/><path d="M60 226 98 288H72Z" fill="#8a4124"/><path d="M50 288 60 256 70 288Z" fill="#3a2e25"/><circle cx="90" cy="160" r="22" fill="#1c1814" fill-opacity=".55"/><path d="M84 149v22l18-11Z" fill="#fbf8f2"/></svg><span class="mono">lake-morning.mp4</span></div>
+        <div class="demo-main">
+          <label class="field"><span>Title</span><input id="demoText" maxlength="100" value="Morning at the lake" /></label>
+          <div class="field"><span>Post to</span><div class="chips" id="demoChips">
+            <label class="chip checked"><input type="checkbox" value="youtube" checked /><span class="badge logo sm"><img src="/icons/brands/youtube.png" alt="" /></span>YouTube</label>
+            <label class="chip checked"><input type="checkbox" value="facebook" checked /><span class="badge logo sm"><img src="/icons/brands/facebook.png" alt="" /></span>Facebook</label>
+            <label class="chip checked"><input type="checkbox" value="instagram" checked /><span class="badge logo sm"><img src="/icons/brands/instagram.png" alt="" /></span>Instagram</label>
+            <label class="chip checked"><input type="checkbox" value="tiktok" checked /><span class="badge logo sm"><img src="/icons/brands/tiktok.png" alt="" /></span>TikTok</label>
+          </div></div>
+          <div><button class="primary" type="submit" id="demoGo">Post now</button></div>
+          <p class="demo-say" id="demoSay" role="status"></p>
+          <ul class="demo-list" id="demoList"></ul>
+        </div>
+      </form>
+    </section>
+
+    <section class="site-row"><h2>What Crosspost is</h2><div>
+      <p>Crosspost is a website for people who make videos and share them in more than one place. You connect the accounts you already have, and it does the uploading to each of them for you.</p>
+      <p>It works in your browser on a computer or phone. On Android you can also share a video straight from your gallery once you add Crosspost to your home screen.</p>
+    </div></section>
     <section class="site-row"><h2>What it does</h2><div>
       <ul>
-        <li><b>Posts</b> one video to the channels you choose, with your title, caption, thumbnail and visibility.</li>
-        <li><b>Schedules</b> posts on a calendar, or puts them in a queue with your own regular times.</li>
-        <li><b>Runs workflows</b> you set up, which take videos you posted on TikTok and publish them to your other channels.</li>
-        <li><b>Avoids duplicates</b> by checking what is already on your channels before anything goes out.</li>
-        <li><b>Shows results</b>: views, likes and comments for your own videos, side by side.</li>
+        <li><b>Posts everywhere at once.</b> One video goes to the channels you choose, with your title, caption, thumbnail and visibility.</li>
+        <li><b>Schedules.</b> See your week on a calendar, or set regular times and let a queue fill them.</li>
+        <li><b>Reposts your TikToks.</b> Set up a workflow, and videos you post on TikTok go to your other channels too, new ones and past ones.</li>
+        <li><b>Prevents repeats.</b> It checks what you’ve already posted, so the same video doesn’t go out twice.</li>
+        <li><b>Shows your results.</b> Views, likes and comments for each video, side by side.</li>
+        <li><b>Explains problems.</b> If a platform turns a video down, you see why in plain words and can try again.</li>
       </ul>
+    </div></section>
+    <section class="site-row"><h2>How it can help</h2><div>
+      <ul>
+        <li><b>Less repetitive work.</b> You upload and write the caption once, not four times.</li>
+        <li><b>Channels that stay active.</b> Prepare several videos in one sitting and let them go out over the week.</li>
+        <li><b>More from what you’ve made.</b> Older TikToks can reach people on YouTube, Facebook and Instagram.</li>
+        <li><b>Clearer choices.</b> Seeing the same video’s numbers on each platform shows you where it works best.</li>
+      </ul>
+    </div></section>
+    <section class="site-row"><h2>Getting started</h2><div>
+      <ol>
+        <!--signup--><li><b>Create an account</b> with a username or email.</li><!--/signup-->
+        <li><b>Connect your channels.</b> You sign in on each platform’s own page, so Crosspost never sees those passwords.</li>
+        <li><b>Post your first video,</b> or set up a workflow.</li>
+      </ol>
+      <p>Connect only the channels you use. Facebook needs a Page, and Instagram needs a Business or Creator account linked to that Page.</p>
     </div></section>
     <section class="site-row"><h2>Why it asks for access to YouTube</h2><div>
       <p>You connect YouTube by signing in with Google. Crosspost never sees your Google password. It asks for two permissions:</p>
@@ -48,6 +88,7 @@
     <section class="site-row"><h2>You stay in control</h2><div>
       <p>Nothing is posted unless you post it, schedule it or set up a workflow for it. You can disconnect a channel at any time, which removes Crosspost’s access and deletes what it read from that channel. You can also download your data or delete your whole account yourself.</p>
     </div></section>
+    <div class="site-row"><div></div><div class="cta"><!--signup--><a class="btn primary" href="/signup.html">Create an account</a><!--/signup--><a class="btn" href="/login.html">Sign in</a></div></div>
     <footer class="site-foot"><p>Crosspost is run by Cameron Fraser. Questions: <a href="mailto:cameron.crosspost@gmail.com">cameron.crosspost@gmail.com</a></p>
       <p>Crosspost is not made, endorsed or certified by YouTube, Google, Meta or TikTok.</p></footer>
   </div>

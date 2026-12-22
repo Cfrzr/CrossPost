@@ -62,7 +62,7 @@ app.get('/health', (req, res) => res.type('text/plain').send(`ok\nversion ${vers
 // Share target fallback: if the service worker isn't active yet, just open the app.
 app.post('/share', (req, res) => res.redirect(303, '/'));
 app.use(guard.sameSite(BASE_URL));
-app.get('/about', (req, res) => res.sendFile(path.join(__dirname, 'public', 'home.html')));
+app.get('/about', (req, res) => auth.sendPage(res, 'home.html'));
 app.get('/privacy', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy.html')));
 app.get('/terms', (req, res) => res.sendFile(path.join(__dirname, 'public', 'terms.html')));
 if (process.env.TIKTOK_VERIFY_FILE && process.env.TIKTOK_VERIFY_TEXT) {
@@ -150,7 +150,7 @@ app.get('/api/status', (req, res) => {
   res.json({
     configured: { youtube: youtube.configured(), meta: meta.configured(), tiktok: tiktok.configured() },
     passwordProtected: auth.enabled(),
-    storage: storage.info(),
+    storage: storage.infoFor(req.user),
     temporaryStorage: temporary && !!(req.admin || req.user).admin,
     brandLogos: brandLogos(),
     notice: state.notice || null,
@@ -185,7 +185,7 @@ const fileInfo = (f) => f && { path: f.path, name: f.originalname, mime: f.mimet
 
 // Turn away a file that won't fit before receiving it.
 const checkRoom = (req, res, next) => {
-  const no = storage.refuse(Math.max(0, (Number(req.headers['content-length']) || 0) - 100_000)); // minus the form fields
+  const no = storage.refuseFor(req.user, Math.max(0, (Number(req.headers['content-length']) || 0) - 100_000)); // minus the form fields
   if (!no) return next();
   res.set('Connection', 'close').status(no.status).json({ error: no.error });
 };
@@ -375,7 +375,8 @@ app.delete('/api/account', wrap(async (req, res) => {
 app.get('/api/account/access', (req, res) => res.json(admin.logFor(req.user.id)));
 
 // ---------------- Admin panel ----------------
-app.get('/api/admin', adminOnly, (req, res) => res.json({ users: admin.overview(channelReady, channels), log: admin.logFor(), storage: storage.info() }));
+app.get('/api/admin', adminOnly, (req, res) => res.json({ users: admin.overview(channelReady, channels), log: admin.logFor(), storage: storage.info(), signUps: { on: users.signUpsOn(), full: users.signUpsOn() && !users.signUpsOpen(), max: users.MAX_USERS } }));
+app.post('/api/admin/sign-ups', adminOnly, (req, res) => { users.setSignUps(req.body.on === true); res.json({ ok: true }); });
 
 app.post('/api/admin/open/:id', adminOnly, (req, res) => {
   const u = users.byId(req.params.id);

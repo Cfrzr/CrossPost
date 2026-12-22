@@ -104,7 +104,7 @@ test('the homepage, policy and terms are public; the app is not', async () => {
   assert.equal(home.status, 200);
   assert.match(home.text, /href="\/privacy"/);
   assert.match(home.text, /YouTube/);
-  for (const u of ['/privacy', '/terms', '/about', '/theme.js', '/home.js', '/login.js']) assert.equal((await call({}, 'GET', u)).status, 200, u);
+  for (const u of ['/privacy', '/terms', '/about', '/theme.js', '/home.js', '/login.js', '/demo.js', '/signup.html', '/signup.js']) assert.equal((await call({}, 'GET', u)).status, 200, u);
   for (const u of ['/app.js', '/index.html', '/?shared=1', '/releases.json']) assert.equal((await call({}, 'GET', u)).location, '/login.html', u);
   assert.match((await call(me, 'GET', '/')).text, /id="composer"/);
   const privacy = (await call({}, 'GET', '/privacy')).text;
@@ -221,4 +221,46 @@ test('access taken away at the platform: its data goes after 25 days', async () 
   await require('../lib/upkeep').run();
   assert.equal(state.connections[id].youtube, undefined);
   assert.ok(state.connections[id].tiktok);
+});
+
+test('anyone can create an account with a username or an email, and only once', async () => {
+  let n = 0;
+  const join = (body, headers = {}) => call({}, 'POST', '/signup', { username: 'new-' + ++n, password: PASS, agree: true, ...body }, { 'x-real-ip': '8.8.8.' + n, ...headers });
+  const ok = await join({ username: ' Hana@Example.com ' });
+  assert.equal(ok.status, 200);
+  const s = (await call(ok.cookies, 'GET', '/api/status')).body;
+  assert.deepEqual([s.user.username, s.user.admin, s.mustAgree], ['hana@example.com', false, false]);
+  assert.equal((await login('HANA@example.com', PASS)).location, '/');
+  assert.equal((await call(ok.cookies, 'GET', '/api/admin')).status, 403);
+  assert.equal((await join({ username: 'ivy' })).status, 200);
+  for (const bad of [{ username: 'ivy' }, { username: 'IVY ' }, { username: 'hana@example.com' }, { username: 'admin' }, { username: 'a b' }, { username: 'x@y' }, { username: '<b>@x.com' }, { username: { a: 1 } },
+    { password: 'short' }, { username: 'hana2@example.com', password: 'hana2 likes tea' }, { agree: false }, { agree: 'yes' }, { website: 'http://spam' }, { admin: true, username: '' }]) assert.equal((await join(bad)).status, 400, JSON.stringify(bad));
+  const extra = await join({ admin: true, signedUp: false });
+  assert.equal((await call(extra.cookies, 'GET', '/api/status')).body.user.admin, false);
+});
+
+test('new accounts are limited per connection, and to a share of the space', async () => {
+  const join = (username) => call({}, 'POST', '/signup', { username, password: PASS, agree: true }, { 'x-real-ip': '7.1.1.1' });
+  const got = []; for (const u of ['j1', 'j2', 'j3', 'j4']) got.push((await join(u)).status);
+  assert.deepEqual(got, [200, 200, 200, 429]);
+  const storage = require('../lib/storage'), real = storage.space;
+  storage.space = () => ({ free: 400e6, total: 400e6 });
+  try {
+    const j = state.users.find((u) => u.username === 'j1'), added = state.users.find((u) => u.username === 'gus');
+    assert.equal(storage.refuseFor(j, 90e6), null);
+    assert.equal(storage.refuseFor(j, 110e6).status, 507);
+    assert.equal(storage.refuseFor(added, 110e6), null); // people the admin added aren't held to it
+  } finally { storage.space = real; }
+});
+
+test('the admin can close sign-ups: the links go, and so does the way in', async () => {
+  assert.match((await call({}, 'GET', '/')).text, /Create an account/);
+  const { c } = await person('kim');
+  assert.equal((await call(c, 'POST', '/api/admin/sign-ups', { on: false })).status, 403);
+  assert.equal((await call(me, 'POST', '/api/admin/sign-ups', { on: false })).status, 200);
+  for (const u of ['/', '/about', '/login.html']) assert.doesNotMatch((await call({}, 'GET', u)).text, /Create an account|signup\.html/, u);
+  assert.equal((await call({}, 'GET', '/signup.html')).location, '/login.html?error=closed');
+  assert.equal((await call({}, 'POST', '/signup', { username: 'late', password: PASS, agree: true })).status, 403);
+  await call(me, 'POST', '/api/admin/sign-ups', { on: true });
+  assert.equal((await call({}, 'GET', '/signup.html')).status, 200);
 });

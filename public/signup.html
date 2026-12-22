@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Create an account · Crosspost</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200;12..96,800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <script src="/theme.js"></script>
+  <meta name="theme-color" content="#f3ede3" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#1c1814" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Crosspost" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="login">
+    <h1 class="display">Crosspost<span class="title-dot">.</span></h1>
+    <form class="panel" id="form">
+      <h2 class="micro">Create an account</h2>
+      <label class="field">
+        <span>Username or email</span>
+        <input name="username" id="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" />
+      </label>
+      <label class="field">
+        <span>Password <em>12+ characters</em></span>
+        <input type="password" name="password" id="password" required minlength="12" autocomplete="new-password" />
+      </label>
+      <label class="trap" aria-hidden="true">Website <input name="website" id="website" tabindex="-1" autocomplete="off" /></label>
+      <label class="agree">
+        <input type="checkbox" id="agree" required />
+        <span>I'm 18 or over and agree to the <a href="/privacy" target="_blank">privacy policy</a> and <a href="/terms" target="_blank">terms</a>. I understand that an admin can open my account to fix problems.</span>
+      </label>
+      <p class="err" id="err" role="alert" hidden></p>
+      <button class="primary" type="submit" id="go">Create account</button>
+    </form>
+    <p class="mono">Already have one? <a href="/login.html">Sign in</a></p>
+    <p class="site-links"><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></p>
+  </main>
+  <script src="/signup.js"></script>
+</body>
+</html>

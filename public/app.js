@@ -111,7 +111,7 @@ async function loadStatus() {
   $('noticeText').textContent = (status.notice || '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/, (t) => fmtTime(t));
   $('noticeDismiss').hidden = !status.user?.admin;
   const st = status.storage || {};
-  $('spaceNotice').hidden = !st.low;
+  $('spaceNotice').hidden = !st.low || !status.user?.admin;
   if (st.low) $('spaceText').textContent = `Storage is running low: ${fmtSize(st.free)} of ${fmtSize(st.total)} left. Remove failed posts you no longer need, or add space in Railway. When it's full, new uploads are turned away.`;
   renderConnections();
   renderTargets();
@@ -133,7 +133,7 @@ function renderConnections() {
     if (ch === 'instagram' && metaConn) acct = page?.ig ? '@' + page.ig : 'No Instagram linked to this Page';
 
     let action;
-    if (!configured[prov]) action = `<button class="small" disabled title="Add keys in Railway Variables">Needs setup</button>`;
+    if (!configured[prov]) action = `<button class="small" disabled title="${status.user?.admin ? 'Add keys in Railway Variables' : 'This channel isn\'t available on Crosspost yet'}">${status.user?.admin ? 'Needs setup' : 'Coming soon'}</button>`;
     else if (ch === 'instagram') action = conn ? `<span class="mono">via Facebook</span>` : `<a class="btn small" href="/auth/meta">Connect</a>`;
     else if (conn) action = `<button class="small" data-disconnect="${prov}">Disconnect</button>`;
     else action = `<a class="btn small" href="/auth/${prov}">Connect</a>`;
@@ -201,7 +201,7 @@ function setVideo(file) {
   if (!file || !file.type.startsWith('video/')) return toast('That doesn’t look like a video file', true);
   const st = status?.storage;
   if (st && file.size > st.maxUpload) return toast(`That video is ${fmtSize(file.size)}. The limit is ${fmtSize(st.maxUpload)}.`, true);
-  if (st && st.room !== null && file.size > st.room) return toast(`Not enough storage for this video: ${fmtSize(st.room)} left. Remove failed posts you no longer need, or add space in Railway.`, true);
+  if (st && st.room !== null && file.size > st.room) return toast(`Not enough storage for this video: ${fmtSize(st.room)} left.`, true);
   videoFile = file;
   const v = $('videoPreview');
   v.src = URL.createObjectURL(file);
@@ -1208,7 +1208,7 @@ function userRow(u) {
     <div>
       <div class="who-line"><div class="name">${name}${u.admin ? ' <span class="mono">· admin</span>' : ''}${you ? ' <span class="mono">· you</span>' : ''}</div>
         ${u.admin ? '' : `<button class="small" data-open="${u.id}">Impersonate</button>`}</div>
-      <div class="acct">${u.lastSeenAt ? `Last here ${fmtTime(u.lastSeenAt)}` : 'Not seen yet'} · added ${fmtDate(u.createdAt)} · two-step ${u.twoStep ? 'on' : 'off'}</div>
+      <div class="acct">${u.lastSeenAt ? `Last here ${fmtTime(u.lastSeenAt)}` : 'Not seen yet'} · ${u.signedUp ? 'signed up' : 'added'} ${fmtDate(u.createdAt)} · two-step ${u.twoStep ? 'on' : 'off'}</div>
       <div class="user-chans">${connected.map((ch) => `<span class="chan">${badge(ch, 'sm')}${esc(u.channels[ch])}</span>`).join('') || '<span class="off">No channels connected</span>'}</div>
       <div class="acct section-gap-s">Last 30 days: ${facts.join(' · ')}</div>
     </div>
@@ -1231,6 +1231,9 @@ async function loadAdmin() {
     const d = await api('/api/admin');
     const s = d.storage;
     $('adminSummary').textContent = `${d.users.length} ${d.users.length === 1 ? 'person' : 'people'}${s.total ? ` · ${fmtSize(s.free)} of ${fmtSize(s.total)} storage free` : ''}`;
+    $('signUps').checked = d.signUps.on;
+    $('signUpsNote').textContent = d.signUps.full ? `Crosspost is full (${d.signUps.max} people), so new accounts are closed until someone leaves.`
+      : d.signUps.on ? 'The homepage shows “Create an account”. New people appear in the list above.' : 'Only people you add can sign in.';
     draw($('userList'), d.users.map(userRow).join(''));
     draw($('adminLog'), d.log.map((e) => accessRow(e, e.username)).join('') || '<li class="mono">None yet.</li>');
   } catch (err) { toast(err.message, true); }
@@ -1260,6 +1263,11 @@ $('userList').addEventListener('click', async (e) => {
       loadAdmin();
     }
   } catch (err) { toast(err.message, true); }
+});
+
+$('signUps').addEventListener('change', async (e) => {
+  try { await api('/api/admin/sign-ups', { method: 'POST', body: JSON.stringify({ on: e.target.checked }) }); } catch (err) { toast(err.message, true); }
+  loadAdmin();
 });
 
 $('addUserForm').addEventListener('submit', async (e) => {

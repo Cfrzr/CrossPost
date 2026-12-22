@@ -3,6 +3,7 @@ const query = new URLSearchParams(location.search);
 const error = query.get('error'), atCode = query.get('step') === 'code';
 const LOCKED = 'Too many wrong tries. Wait 15 minutes, then try again.';
 if (error === 'locked') $('err').textContent = LOCKED;
+if (error === 'closed') $('err').textContent = 'New accounts are closed right now.';
 if (error === 'late') $('err').textContent = 'That took too long. Sign in again.';
 $('err').hidden = !error;
 $('codeErr').hidden = !error;
