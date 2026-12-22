@@ -58,6 +58,13 @@
     </div></div>
   </nav>
 
+  <div class="notice-wrap" id="tempNotice" hidden>
+    <div class="why">
+      <p><b>Everything here is erased at the next update.</b> Railway has no volume attached, so accounts, channel logins and posts are saved to a temporary disk.</p>
+      <p>To fix it, open your project in Railway, right-click the Crosspost service, choose <b>Attach volume</b>, set the mount path to <b>/data</b>, and deploy. That deploy is the last one that clears the data, so add people and connect channels after it.</p>
+    </div>
+  </div>
+
   <div class="notice-wrap" id="notice" hidden>
     <div class="why"><p id="noticeText"></p><div><button class="small" type="button" id="noticeDismiss">Got it</button></div></div>
   </div>
@@ -296,7 +303,11 @@
           <span class="display thin" id="perfViews">0</span>
           <p class="mono" id="perfSub"></p>
         </div>
-        <div id="perfChart"></div>
+        <div>
+          <div class="chart-head"><span class="name">Gained per day</span>
+            <select id="perfMetric" aria-label="Show"><option value="views">Views</option><option value="likes">Likes</option></select></div>
+          <div id="perfChart"></div>
+        </div>
       </div>
       <div class="perf-tools">
         <select id="perfPeriod" aria-label="Period">

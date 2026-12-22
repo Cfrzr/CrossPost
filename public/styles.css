@@ -21,6 +21,9 @@
   --media-bg: #000000;      /* letterbox behind video/image previews */
   --shadow: 0 8px 24px rgba(58, 46, 37, .18);
 
+  /* Performance chart, one per platform. Checked for colour-blind viewers; always shown with a legend. */
+  --c-youtube: #c23b22; --c-facebook: #2f6fc4; --c-instagram: #b8479e; --c-tiktok: #1f8a70;
+
   --yt: #ff0033; --fb: #1877f2; --ig: #d62976; --tt: #111111;
 
   --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s6: 48px; --s8: 64px; --s12: 96px;
@@ -51,6 +54,7 @@
   --fail: #e8907e;
   --fail-wash: #3a2520;
   --done: #a9b57e;          /* sage */
+  --c-youtube: #d9573f; --c-facebook: #3f87dd; --c-instagram: #c95bb0; --c-tiktok: #239b7e;
   --shadow: 0 8px 24px rgba(0, 0, 0, .45);
 }
 @media (prefers-color-scheme: dark) {
@@ -70,7 +74,8 @@
     --fail: #e8907e;
     --fail-wash: #3a2520;
     --done: #a9b57e;          /* sage */
-    --shadow: 0 8px 24px rgba(0, 0, 0, .45);
+    --c-youtube: #d9573f; --c-facebook: #3f87dd; --c-instagram: #c95bb0; --c-tiktok: #239b7e;
+  --shadow: 0 8px 24px rgba(0, 0, 0, .45);
   }
 }
 
@@ -108,6 +113,7 @@ body { background: var(--dominant); color: var(--ink); font: 400 15px/24px var(-
 .list > li.user-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--s1) var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--rule); }
 .user-row .acct { white-space: normal; overflow: visible; }
 .user-row .name { font-weight: 800; }
+.user-row .who-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .user-row .acts { display: flex; flex-wrap: wrap; gap: var(--s1); justify-content: flex-end; align-content: start; }
 .user-row .full { grid-column: 1 / -1; }
 .user-chans { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin-top: var(--s1); }
@@ -160,20 +166,29 @@ body { background: var(--dominant); color: var(--ink); font: 400 15px/24px var(-
 }
 
 /* ---------- Performance ---------- */
-.perf-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--s4); align-items: end; margin-bottom: var(--s4); }
+.perf-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--s4); align-items: start; margin-bottom: var(--s4); }
 .perf-top p { margin: var(--s1) 0 0; }
 .perf-tools { display: flex; margin-bottom: var(--s2); }
 .perf-tools select, .section-head select { width: auto; }
 .chart { position: relative; }
-.chart svg { display: block; width: 100%; height: 136px; margin-top: var(--s1); overflow: visible; }
-.chart .bar-mark { fill: var(--accent); }
-.chart .hit { fill: transparent; }
-.chart .hit:hover + .bar-mark, .chart .hit:focus + .bar-mark { fill: var(--ink); }
-.chart .hit:focus { outline: none; }
-.chart .axis { stroke: var(--rule); stroke-width: 1; }
-.chart-head { display: flex; justify-content: space-between; gap: var(--s2); }
+.bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); height: 176px; margin-top: var(--s1); border-bottom: 1px solid var(--rule); }
+.bars .day { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; padding: var(--s3) 2px 0; outline: none; }
+.bars .day:hover, .bars .day:focus-visible { background: var(--wash); }
+.bars .day i { display: block; width: 100%; max-width: 24px; min-height: 2px; }
+.bars .day i:first-child { border-radius: 4px 4px 0 0; }
+.c-youtube { background: var(--c-youtube); } .c-facebook { background: var(--c-facebook); }
+.c-instagram { background: var(--c-instagram); } .c-tiktok { background: var(--c-tiktok); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin-top: var(--s2); }
+.legend span, .chart-tip div { display: flex; align-items: center; gap: var(--s1); }
+.legend i, .chart-tip i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.legend b { font-weight: 600; }
+.chart-days { margin: var(--s2) 0 0; }
+.chart-days summary { cursor: pointer; }
+.chart-days > div { max-height: 240px; overflow: auto; }
+.chart-days td { padding: 4px var(--s1); white-space: nowrap; }
+.chart-head { align-items: center; display: flex; justify-content: space-between; gap: var(--s2); }
 .chart-foot { display: flex; justify-content: space-between; margin-top: 4px; }
-.chart-tip { position: absolute; top: 20px; transform: translateX(-50%); background: var(--strong); color: var(--strong-ink); padding: 4px var(--s1); border-radius: 8px; font-size: 13px; line-height: 16px; white-space: nowrap; pointer-events: none; }
+.chart-tip { position: absolute; bottom: 100%; z-index: 2; transform: translateX(-50%); display: grid; gap: 4px; background: var(--strong); color: var(--strong-ink); padding: 4px var(--s1); border-radius: 8px; font-size: 13px; line-height: 16px; white-space: nowrap; pointer-events: none; }
 .ptable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .ptable th { font-weight: 600; text-align: right; padding: var(--s1); border-bottom: 1px solid var(--rule); color: var(--ink-soft); }
 .ptable td { text-align: right; padding: var(--s2) var(--s1); border-bottom: 1px solid var(--rule); vertical-align: top; }
@@ -190,10 +205,10 @@ body { background: var(--dominant); color: var(--ink); font: 400 15px/24px var(-
 .perf-note { margin: var(--s2) 0 0; }
 @media (max-width: 900px) { .perf-top { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
-  .ptable thead { display: none; }
-  .ptable tr { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1) var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--rule); }
-  .ptable td, .ptable td:first-child { border: 0; padding: 0; text-align: left; }
-  .ptable td:first-child, .ptable .avg { grid-column: 1 / -1; }
+  .ptable:not(.plain) thead { display: none; }
+  .ptable:not(.plain) tr { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1) var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--rule); }
+  .ptable:not(.plain) td, .ptable:not(.plain) td:first-child { border: 0; padding: 0; text-align: left; }
+  .ptable:not(.plain) td:first-child, .ptable .avg { grid-column: 1 / -1; }
   .ptable .lbl { display: inline-flex; gap: 4px; align-items: center; color: var(--ink-soft); margin-right: 4px; }
 }
 

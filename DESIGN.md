@@ -99,7 +99,7 @@ shadcn/ui is not available here. These are the repo's primitives, with their sha
 | Panel (`Card`, flat) | `.panel` in `public/styles.css` | Every content section. Square corners, no shadow |
 | Calendar | `.cal`, `.cal-day`, `.cal-item.<status>`, `.cal-open`; `renderCalendar()` in `public/app.js` | Workflows tab. Entries are flat strips with a left rule, never cards |
 | Numbers table | `.ptable` (stacks on phones), `.meter` | Performance tab |
-| Bar chart | `.chart`; `renderGrowth()` in `public/app.js` | One series only, in `--accent`; brand colours stay in the badges |
+| Bar chart | `.chart`; `renderGrowth()` in `public/app.js` | Stacked by platform with `--c-<platform>` tokens (not the brand colours), always with the legend |
 | Open-account bar | `.open-bar`, `.open-bar.changes`; `renderOpenBar()` in `public/app.js` | Every page while an admin has someone's account open |
 | User row | `.user-row`; `userRow()` in `public/app.js` | Admin page |
 | Toast (`Sonner`) | `#toast`, `.toast`, `.toast.bad`; `toast(msg, bad)` in `public/app.js` | All transient feedback |

@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 
-const { state, save, userConn, restored } = require('./lib/db');
+const { state, save, userConn, restored, temporary } = require('./lib/db');
 const users = require('./lib/users');
 const youtube = require('./lib/youtube');
 const meta = require('./lib/meta');
@@ -49,7 +49,9 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
-app.get('/health', (req, res) => res.send('ok'));
+// Also says which version is live and whether data is kept, so a deploy can be checked from outside.
+const { version } = require('./package.json');
+app.get('/health', (req, res) => res.type('text/plain').send(`ok\nversion ${version}\nstorage ${temporary ? 'TEMPORARY: data is lost on every deploy, attach a volume' : 'permanent'}\n`));
 // Public pages (no login): privacy policy, terms, and TikTok's site-ownership file.
 // Share target fallback: if the service worker isn't active yet, just open the app.
 app.post('/share', (req, res) => res.redirect(303, '/'));
@@ -137,6 +139,7 @@ app.get('/api/status', (req, res) => {
     configured: { youtube: youtube.configured(), meta: meta.configured(), tiktok: tiktok.configured() },
     passwordProtected: auth.enabled(),
     storage: storage.info(),
+    temporaryStorage: temporary && !!(req.admin || req.user).admin,
     brandLogos: brandLogos(),
     notice: state.notice || null,
     user: users.publicUser(req.user),
@@ -506,6 +509,8 @@ workflows.init({ createPost, runPost, channelReady, uploadDir: UPLOAD_DIR, resto
 engine.start();
 storage.start(engine.isRunning);
 stats.start();
+
+if (temporary) console.error('\n  WARNING: no volume is attached, so accounts, logins and posts are lost on every deploy.\n  Railway: right-click the service → Attach volume → mount path /data\n');
 
 // With a password set, accept outside connections (needed on a host); otherwise stay local-only.
 const HOST = auth.enabled() ? '0.0.0.0' : '127.0.0.1';

@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.6",
+    "date": "2026-12-21",
+    "title": "Platforms in the chart, and data that lasts",
+    "notes": [
+      "The Performance chart shows each platform in its own colour. Switch between views and likes, or open the numbers behind it.",
+      "Crosspost finds Railway's permanent storage by itself, and warns admins when there is none.",
+      "Each person on the Admin page has an Impersonate button beside their name."
+    ]
+  },
+  {
     "version": "2.5",
     "date": "2026-12-21",
     "title": "Calendar, queue and performance",

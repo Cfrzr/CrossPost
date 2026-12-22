@@ -104,6 +104,7 @@ async function loadStatus() {
   $('whoami').textContent = status.user ? status.user.username : '';
   $('adminBtn').hidden = !status.user?.admin;
   renderOpenBar();
+  $('tempNotice').hidden = !status.temporaryStorage;
   $('notice').hidden = !status.notice;
   $('noticeText').textContent = (status.notice || '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/, (t) => fmtTime(t));
   $('noticeDismiss').hidden = !status.user?.admin;
@@ -1050,40 +1051,45 @@ function renderPerformance() {
     }).join('')}</tbody></table>${sorted.length > LIMIT ? `<p class="mono perf-note">Showing the first ${LIMIT} of ${sorted.length}. Pick a shorter period or another order to see others.</p>` : ''}`);
 }
 
-// Views gained per day, all channels together. Builds up from the day Crosspost starts tracking.
+// What each platform gained per day, stacked. Builds up from the day Crosspost starts tracking.
 function renderGrowth() {
   const known = Object.keys(perf.days).sort();
+  const metric = $('perfMetric').value;
   if (!known.length) {
-    draw($('perfChart'), '<p class="mono">Views gained per day will appear here as Crosspost tracks them, starting today.</p>');
+    draw($('perfChart'), '<p class="mono">What each platform gains per day will appear here as Crosspost tracks it, starting today.</p>');
     return;
   }
   const last = Date.parse(perf.today + 'T12:00:00Z');
   const list = Array.from({ length: 30 }, (_, i) => new Date(last - (29 - i) * 86400000).toISOString().slice(0, 10))
-    .map((d) => ({ d, n: d < known[0] ? null : Object.values(perf.days[d] || {}).reduce((a, x) => a + (x.views || 0), 0) }));
-  const max = Math.max(1, ...list.map((x) => x.n || 0));
+    .map((d) => ({ d, by: perf.days[d] || {}, tracked: d >= known[0] }))
+    .map((x) => ({ ...x, n: PLATFORMS.reduce((a, p) => a + (x.by[p]?.[metric] || 0), 0) }));
+  // Views a platform doesn't give are left out of the legend, not shown as zero.
+  const shown = PLATFORMS.filter((p) => (perf.platforms[p] && !(metric === 'views' && perf.platforms[p].noViews)) || list.some((x) => x.by[p]?.[metric]));
+  const max = Math.max(1, ...list.map((x) => x.n));
   const name = (d) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const total = (n) => list.slice(-n).reduce((a, x) => a + (x.n || 0), 0);
-  const H = 136, W = 600, step = W / 30, w = Math.min(16, step - 4);
-  draw($('perfChart'), `<div class="chart"><div class="chart-head mono"><span>Views gained per day</span><span>+${full(total(7))} in the last 7 days</span></div>
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Views gained per day over the last 30 days, ${full(total(30))} in all">
-      <line class="axis" x1="0" x2="${W}" y1="${H - .5}" y2="${H - .5}" vector-effect="non-scaling-stroke" />
-      ${list.map((x, i) => {
-        if (x.n === null) return '';
-        const h = x.n ? Math.max(2, (x.n / max) * (H - 24)) : 0;
-        return `<rect class="hit" tabindex="0" x="${i * step}" y="0" width="${step}" height="${H}" data-tip="${name(x.d)}: +${full(x.n)} views" data-x="${((i + .5) / 30) * 100}" /><rect class="bar-mark" pointer-events="none" x="${i * step + (step - w) / 2}" y="${H - h}" width="${w}" height="${h}" />`;
-      }).join('')}
-    </svg><div class="chart-foot mono"><span>${name(list[0].d)}</span><span>Today</span></div><div class="chart-tip" hidden></div></div>`);
+  const week = (p) => list.slice(-7).reduce((a, x) => a + (x.by[p]?.[metric] || 0), 0);
+  const order = [...shown].reverse(); // first platform at the bottom, like the legend starts with it
+  draw($('perfChart'), `<div class="chart">
+    <div class="bars" role="group" aria-label="${metric} gained per day on each platform, last 30 days">${list.map((x, i) => `<div class="day" ${x.tracked ? `tabindex="0" data-i="${i}" aria-label="${name(x.d)}: ${shown.map((p) => `${CHANNELS[p].label} ${full(x.by[p]?.[metric] || 0)}`).join(', ')}"` : ''}>
+      ${order.filter((p) => x.by[p]?.[metric] > 0).map((p) => `<i class="c-${p}" style="height:${(x.by[p][metric] / max) * 100}%"></i>`).join('')}</div>`).join('')}</div>
+    <div class="chart-foot mono"><span>${name(list[0].d)}</span><span>${short.format(max)} on the best day</span><span>Today</span></div>
+    <div class="chart-tip" hidden></div></div>
+    <div class="legend">${shown.map((p) => `<span><i class="c-${p}"></i><b>${CHANNELS[p].label}</b><span class="mono">+${short.format(week(p))} this week</span></span>`).join('')}</div>
+    <details class="chart-days" data-k="chart-days"><summary class="mono">Show the numbers</summary><div><table class="ptable plain"><thead><tr><th>Day</th>${shown.map((p) => `<th>${CHANNELS[p].label}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+      ${[...list].reverse().filter((x) => x.tracked).map((x) => `<tr><td>${name(x.d)}</td>${shown.map((p) => `<td>${full(x.by[p]?.[metric] || 0)}</td>`).join('')}<td>${full(x.n)}</td></tr>`).join('')}</tbody></table></div></details>`);
+  renderGrowth.tips = list.map((x) => `<b>${name(x.d)} · +${full(x.n)}</b>${shown.map((p) => `<div><i class="c-${p}"></i>${CHANNELS[p].label} +${full(x.by[p]?.[metric] || 0)}</div>`).join('')}`);
 }
 const tip = (e) => {
-  const box = $('perfChart').querySelector('.chart-tip'), t = e.target.dataset?.tip;
+  const box = $('perfChart').querySelector('.chart-tip'), day = e.target.closest?.('.day[data-i]');
   if (!box) return;
-  box.hidden = !t;
-  if (t) { box.textContent = t; box.style.left = Math.min(88, Math.max(12, Number(e.target.dataset.x))) + '%'; }
+  box.hidden = !day;
+  if (day) { box.innerHTML = renderGrowth.tips[day.dataset.i]; box.style.left = Math.min(82, Math.max(18, ((Number(day.dataset.i) + .5) / 30) * 100)) + '%'; }
 };
 for (const ev of ['pointerover', 'focusin']) $('perfChart').addEventListener(ev, tip);
 for (const ev of ['pointerleave', 'focusout']) $('perfChart').addEventListener(ev, () => { const b = $('perfChart').querySelector('.chart-tip'); if (b) b.hidden = true; });
 $('perfRefresh').addEventListener('click', () => loadPerformance(true));
 $('perfPeriod').addEventListener('change', () => { try { localStorage.setItem('crosspost.perfPeriod', $('perfPeriod').value); } catch {} if (perf) renderPerformance(); });
+$('perfMetric').addEventListener('change', () => perf && renderGrowth());
 $('perfSort').addEventListener('change', () => perf && renderPerformance());
 
 // ---------- Account page ----------
@@ -1126,13 +1132,13 @@ function userRow(u) {
   const name = esc(u.username);
   return `<li class="user-row">
     <div>
-      <div class="name">${name}${u.admin ? ' <span class="mono">· admin</span>' : ''}${you ? ' <span class="mono">· you</span>' : ''}</div>
+      <div class="who-line"><div class="name">${name}${u.admin ? ' <span class="mono">· admin</span>' : ''}${you ? ' <span class="mono">· you</span>' : ''}</div>
+        ${u.admin ? '' : `<button class="small" data-open="${u.id}">Impersonate</button>`}</div>
       <div class="acct">${u.lastSeenAt ? `Last here ${fmtTime(u.lastSeenAt)}` : 'Not seen yet'} · added ${fmtDate(u.createdAt)}</div>
       <div class="user-chans">${connected.map((ch) => `<span class="chan">${badge(ch, 'sm')}${esc(u.channels[ch])}</span>`).join('') || '<span class="off">No channels connected</span>'}</div>
       <div class="acct section-gap-s">Last 30 days: ${facts.join(' · ')}</div>
     </div>
-    <div class="acts">${you ? '' : `${u.admin ? '' : `<button class="small" data-open="${u.id}">Open account</button>`}
-      <button class="small" data-reset="${u.id}" data-name="${name}">Reset password</button>
+    <div class="acts">${you ? '' : `<button class="small" data-reset="${u.id}" data-name="${name}">Reset password</button>
       <button class="small" data-remove="${u.id}" data-name="${name}">Remove</button>`}</div>
     ${u.problems.length ? `<details class="full" data-k="problems-${u.id}"><summary>${plural(u.problemCount, 'problem')} in the last 30 days</summary>
       ${u.problems.map((p) => `<div class="problem"><p><b>${esc(p.workflow || CHANNELS[p.channel]?.label)}</b>${p.title ? ` · ${esc(p.title)}` : ''} <span class="mono">${fmtTime(p.at)}</span></p>
