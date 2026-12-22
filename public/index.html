@@ -53,7 +53,8 @@
       <a class="tab" href="#post" data-tab="post">Post</a>
       <a class="tab" href="#workflows" data-tab="workflows">Workflows</a>
       <a class="tab" href="#videos" data-tab="videos">Videos</a>
-      <a class="tab" href="#releases" data-tab="releases">Release notes<span class="new-dot" id="relDot" hidden></span></a>
+      <a class="tab" href="#performance" data-tab="performance">Performance</a>
+      <a class="tab" href="#releases" data-tab="releases"><span class="wide">Release notes</span><span class="slim">Notes</span><span class="new-dot" id="relDot" hidden></span></a>
     </div></div>
   </nav>
 
@@ -140,7 +141,10 @@
             </label>
             <input type="datetime-local" id="scheduleAt" hidden />
           </div>
-          <button type="submit" class="primary" id="submitBtn">Post now</button>
+          <div class="send">
+            <button type="button" id="queueBtn" hidden>Add to queue</button>
+            <button type="submit" class="primary" id="submitBtn">Post now</button>
+          </div>
         </div>
 
         <div class="upload-status" id="uploadStatus" hidden>
@@ -173,6 +177,39 @@
   </main>
 
   <main class="page" id="workflowsView" hidden>
+    <section class="panel">
+      <div class="section-head"><h2 class="micro">Calendar</h2>
+        <div class="cal-nav">
+          <span class="mono" id="calRange"></span>
+          <button class="small" type="button" id="calPrev" aria-label="Previous week">←</button>
+          <button class="small" type="button" id="calToday">This week</button>
+          <button class="small" type="button" id="calNext" aria-label="Next week">→</button>
+        </div>
+      </div>
+      <div class="cal" id="cal"></div>
+      <div class="cal-edit" id="calEdit" hidden>
+        <p class="name" id="calEditTitle"></p>
+        <div class="cal-edit-row">
+          <input type="datetime-local" id="calEditAt" aria-label="New time" />
+          <button class="small" type="button" data-cal="save">Move</button>
+          <button class="small" type="button" data-cal="queue">Next queue time</button>
+          <button class="small" type="button" data-cal="now">Post now</button>
+          <button class="small" type="button" data-cal="cancel">Cancel post</button>
+          <button class="link" type="button" data-cal="close">Close</button>
+        </div>
+      </div>
+      <details class="options section-gap" id="queueTimes">
+        <summary>Queue times</summary>
+        <p class="mono wf-intro" id="queueIntro"></p>
+        <ul class="list" id="queueList"></ul>
+        <form id="queueForm" class="queue-form" autocomplete="off">
+          <div class="chips" id="queueDays"></div>
+          <input type="time" id="queueTime" value="18:00" aria-label="Time" required />
+          <button type="submit" class="small">Add time</button>
+        </form>
+      </details>
+    </section>
+
     <section id="workflowsSection" class="panel">
       <div class="section-head"><h2 class="micro">Workflows</h2><span class="mono" id="wfSummary"></span></div>
       <p class="mono wf-intro">Post on TikTok as usual. Workflows check your TikTok every 5 minutes and cross-post new or past videos automatically. The same video is never posted twice to a platform.</p>
@@ -198,7 +235,13 @@
             </div>
           </div>
           <div class="options-grid">
-            <label>Past videos per day <input type="number" id="wfDaily" min="1" max="20" value="5" style="width:80px" /></label>
+            <label>Past videos go out
+              <select id="wfTiming">
+                <option value="anytime">Through the day</option>
+                <option value="queue">At my queue times</option>
+              </select>
+            </label>
+            <label>Most past videos per day <input type="number" id="wfDaily" min="1" max="20" value="5" style="width:80px" /></label>
             <label>YouTube
               <select id="wfYtPrivacy">
                 <option value="public">Public</option>
@@ -240,6 +283,41 @@
     </div>
     <div class="vtable" id="videoTable"></div>
    </section>
+  </main>
+
+  <main class="page" id="performanceView" hidden>
+    <section class="panel">
+      <div class="section-head"><h2 class="micro">Performance</h2>
+        <div class="cal-nav"><span class="mono" id="perfAt"></span><button class="small" type="button" id="perfRefresh">Refresh</button></div>
+      </div>
+      <div id="perfErrors"></div>
+      <div class="perf-top">
+        <div>
+          <span class="display thin" id="perfViews">0</span>
+          <p class="mono" id="perfSub"></p>
+        </div>
+        <div id="perfChart"></div>
+      </div>
+      <div class="perf-tools">
+        <select id="perfPeriod" aria-label="Period">
+          <option value="7">Posted in the last 7 days</option>
+          <option value="30">Posted in the last 30 days</option>
+          <option value="90">Posted in the last 90 days</option>
+          <option value="0">All videos</option>
+        </select>
+      </div>
+      <div id="perfChannels"></div>
+    </section>
+    <section class="panel">
+      <div class="section-head"><h2 class="micro">Every video</h2>
+        <select id="perfSort" aria-label="Sort by">
+          <option value="views">Most views</option>
+          <option value="likes">Most likes</option>
+          <option value="at">Newest</option>
+        </select>
+      </div>
+      <div id="perfVideos"></div>
+    </section>
   </main>
 
   <main class="page narrow" id="accountView" hidden>

@@ -17,6 +17,8 @@ const workflows = require('./lib/workflows');
 const scanner = require('./lib/scan');
 const storage = require('./lib/storage');
 const admin = require('./lib/admin');
+const queue = require('./lib/queue');
+const stats = require('./lib/stats');
 
 const { wrap } = auth;
 const { channels, createPost, runPost, removeFiles } = engine;
@@ -140,6 +142,7 @@ app.get('/api/status', (req, res) => {
     user: users.publicUser(req.user),
     openedBy: req.admin ? { username: req.admin.username, changes: req.changes } : null,
     connections: publicConnections(req.user.id),
+    nextSlot: queue.next(req.user.id),
     ready: Object.fromEntries(Object.keys(channels).map((c) => [c, channelReady(c, req.user.id)])),
   });
 });
@@ -205,6 +208,11 @@ app.post('/api/posts', checkRoom, upload.fields([{ name: 'video', maxCount: 1 },
     return res.status(409).json({ error: `Already posted this exact video to ${duplicates.join(', ')}. Nothing new to post.` });
   }
 
+  if (req.body.queue === '1') { // picked last, right before saving, so two uploads can't get the same slot
+    scheduledAt = queue.next(req.user.id);
+    if (!scheduledAt) { cleanup(); return res.status(400).json({ error: 'There\'s no open queue time. Add one under Workflows → Calendar.' }); }
+  }
+
   const post = createPost({
     userId: req.user.id,
     scheduledAt,
@@ -219,7 +227,7 @@ app.post('/api/posts', checkRoom, upload.fields([{ name: 'video', maxCount: 1 },
     channels: targets,
   });
   if (!scheduledAt) runPost(post);
-  res.json({ ok: true, id: post.id, skippedDuplicates: duplicates });
+  res.json({ ok: true, id: post.id, scheduledAt, skippedDuplicates: duplicates });
 }));
 
 app.get('/api/posts', (req, res) => {
@@ -254,6 +262,20 @@ app.post('/api/posts/:id/now', (req, res) => {
   if (!post || post.status !== 'scheduled') return res.status(400).json({ error: 'Only scheduled posts can be sent now' });
   runPost(post);
   res.json({ ok: true });
+});
+
+// Move a scheduled post: to a time, or to the next open queue time.
+app.patch('/api/posts/:id', (req, res) => {
+  const post = ownPost(req);
+  if (!post) return res.status(404).json({ error: 'Not found' });
+  if (post.status !== 'scheduled') return res.status(400).json({ error: 'This post has already gone out' });
+  const t = req.body.queue === true ? queue.next(req.user.id) : req.body.scheduledAt;
+  if (req.body.queue === true && !t) return res.status(400).json({ error: 'There\'s no open queue time' });
+  const ms = typeof t === 'string' ? Date.parse(t) : NaN;
+  if (!(ms > Date.now())) return res.status(400).json({ error: 'Pick a time in the future' });
+  post.scheduledAt = new Date(ms).toISOString();
+  save();
+  res.json({ ok: true, scheduledAt: post.scheduledAt });
 });
 
 app.delete('/api/posts/:id', (req, res) => {
@@ -323,6 +345,8 @@ app.delete('/api/users/:id', adminOnly, (req, res) => {
   delete state.connections[u.id];
   state.workflows = (state.workflows || []).filter((w) => w.userId !== u.id);
   ledger.forgetUser(u.id);
+  queue.forgetUser(u.id);
+  stats.forgetUser(u.id);
   state.adminLog = (state.adminLog || []).filter((e) => e.userId !== u.id);
   state.users = state.users.filter((x) => x.id !== u.id);
   save();
@@ -362,6 +386,37 @@ app.post('/api/videos/unmark', (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------------- Calendar & queue ----------------
+app.get('/api/calendar', (req, res) => {
+  const from = Date.parse(req.query.from), to = Date.parse(req.query.to);
+  if (!(to > from) || to - from > 45 * 24 * 60 * 60_000) return res.status(400).json({ error: 'Pick a shorter period' });
+  const id = req.user.id, now = Date.now();
+  const inside = (iso) => Date.parse(iso) >= from && Date.parse(iso) < to;
+  const posts = state.posts.filter((p) => p.userId === id).map((p) => ({
+    kind: 'post', id: p.id, status: p.status, at: p.status === 'scheduled' ? p.scheduledAt : p.finishedAt || p.startedAt || p.createdAt,
+    title: p.title || (p.description || '').split('\n')[0] || p.video?.name || '', channels: p.channels, workflow: p.source?.workflowName || null,
+  })).filter((p) => inside(p.at));
+  // Planned from now on, not from the start of the week shown, so the order of videos is right.
+  const open = to > now ? queue.open(id, now, to) : [];
+  const plan = workflows.planned(id, open).filter((x) => inside(x.at)).map(({ at, wf, item }) => ({
+    kind: 'planned', id: item.videoId, status: 'planned', at, title: (item.caption || '').split('\n')[0], channels: wf.destinations, workflow: wf.name }));
+  const filled = new Set(plan.map((x) => x.at));
+  const { tz, times } = queue.mine(id);
+  res.json({ entries: [...posts, ...plan].sort((a, b) => a.at.localeCompare(b.at)), open: open.filter((s) => inside(s) && !filled.has(s)), queue: { tz, times } });
+});
+
+app.put('/api/queue', (req, res) => {
+  try { queue.setTimes(req.user.id, req.body || {}); res.json({ ok: true }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// ---------------- Performance ----------------
+app.get('/api/performance', (req, res) => res.json(stats.overview(req.user.id)));
+app.post('/api/performance/refresh', (req, res) => {
+  if (stats.canRefresh(req.user.id)) stats.refresh(req.user.id).catch((e) => console.error('[stats]', e));
+  res.json(stats.overview(req.user.id));
+});
+
 // ---------------- Workflows ----------------
 const ownWorkflow = (req) => (state.workflows || []).find((w) => w.id === req.params.id && w.userId === req.user.id);
 
@@ -379,6 +434,7 @@ app.patch('/api/workflows/:id', (req, res) => {
   const wf = ownWorkflow(req);
   if (!wf) return res.status(404).json({ error: 'Not found' });
   if (typeof req.body.enabled === 'boolean') wf.enabled = req.body.enabled;
+  workflows.setTiming(wf, req.body.timing);
   if (req.body.dailyLimit != null) wf.dailyLimit = Math.max(1, Math.min(20, parseInt(req.body.dailyLimit, 10) || wf.dailyLimit));
   save();
   if (wf.enabled) workflows.run(wf);
@@ -449,6 +505,7 @@ engine.onFinished(workflows.onPostFinished);
 workflows.init({ createPost, runPost, channelReady, uploadDir: UPLOAD_DIR, restored });
 engine.start();
 storage.start(engine.isRunning);
+stats.start();
 
 // With a password set, accept outside connections (needed on a host); otherwise stay local-only.
 const HOST = auth.enabled() ? '0.0.0.0' : '127.0.0.1';

@@ -113,6 +113,7 @@ async function loadStatus() {
   renderConnections();
   renderTargets();
   renderWorkflowForm();
+  renderQueueBtn();
 }
 
 function renderConnections() {
@@ -256,7 +257,15 @@ $('scheduleToggle').addEventListener('change', (e) => {
   $('scheduleAt').hidden = !on;
   if (on && !$('scheduleAt').value) $('scheduleAt').value = defaultScheduleValue();
   $('submitBtn').textContent = on ? 'Schedule' : 'Post now';
+  renderQueueBtn();
 });
+// Only offered once you've set queue times (Workflows → Calendar).
+function renderQueueBtn() {
+  $('queueBtn').hidden = !status?.nextSlot || $('scheduleToggle').checked;
+  if (status?.nextSlot) $('queueBtn').textContent = `Add to queue · ${fmtTime(status.nextSlot)}`;
+}
+let queueing = false;
+$('queueBtn').addEventListener('click', () => { queueing = true; $('composer').requestSubmit(); queueing = false; });
 
 // ---------- Submit with live upload progress ----------
 function showUpload(pct, detail, state = '') {
@@ -288,7 +297,8 @@ $('composer').addEventListener('submit', (e) => {
   fd.append('channels', JSON.stringify(targets));
   fd.append('youtubePrivacy', $('youtubePrivacy').value);
   fd.append('tiktokPrivacy', $('tiktokPrivacy').value);
-  const scheduling = $('scheduleToggle').checked;
+  const scheduling = $('scheduleToggle').checked && !queueing;
+  if (queueing) fd.append('queue', '1');
   if (scheduling) {
     const when = new Date($('scheduleAt').value);
     if (isNaN(when) || when < new Date()) return toast('Pick a schedule time in the future', true);
@@ -322,11 +332,12 @@ $('composer').addEventListener('submit', (e) => {
       showUpload(100, `Upload rejected: ${body.error || 'HTTP ' + xhr.status}`, 'failed');
       return toast(body.error || 'Upload failed', true);
     }
-    showUpload(100, scheduling ? 'Saved. It will post at the scheduled time.' : 'Received. Posting to each channel; follow it under Posts.', 'done');
+    showUpload(100, body.scheduledAt ? `Saved. It will post ${fmtTime(body.scheduledAt)}.` : 'Received. Posting to each channel; follow it under Posts.', 'done');
     if (body.skippedDuplicates?.length) toast(`Skipped ${body.skippedDuplicates.map((c) => CHANNELS[c].label).join(', ')}: this exact video was already posted there.`);
     setTimeout(() => ($('uploadStatus').hidden = true), 6000);
     resetComposer();
     loadPosts();
+    loadStatus().catch(() => {}); // the next queue time has moved on
   };
   xhr.onerror = () => {
     btn.disabled = false;
@@ -506,6 +517,7 @@ $('wfForm').addEventListener('submit', async (e) => {
       mode: document.querySelector('input[name=wfMode]:checked').value,
       destinations,
       dailyLimit: $('wfDaily').value,
+      timing: $('wfTiming').value,
       youtubePrivacy: $('wfYtPrivacy').value,
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }) });
@@ -534,12 +546,13 @@ function wfRow(w) {
     <div class="post-head">
       <div>
         <div class="post-title">${esc(w.name)}<span class="pill st-${state}">${label}</span></div>
-        <div class="mono">${MODE_LABEL[w.mode]}${w.mode !== 'new' ? ` · ${w.dailyLimit} past/day` : ''} · ${w.lastRunAt ? 'checked ' + fmtTime(w.lastRunAt) : 'not checked yet'}</div>
+        <div class="mono">${MODE_LABEL[w.mode]}${w.mode !== 'new' ? ` · up to ${w.dailyLimit} past/day${w.timing === 'queue' ? ' at queue times' : ''}` : ''} · ${w.lastRunAt ? 'checked ' + fmtTime(w.lastRunAt) : 'not checked yet'}</div>
         <div class="wf-dests">${badge('tiktok', 'sm')}<span class="mono" style="align-self:center">→</span>${w.destinations.map((d) => badge(d, 'sm')).join('')}</div>
       </div>
       <div class="post-actions">
         <button class="small" data-wfact="toggle">${w.enabled ? 'Pause' : 'Resume'}</button>
         ${w.enabled ? `<button class="small" data-wfact="run">Check now</button>` : ''}
+        ${w.mode !== 'new' ? `<button class="small" data-wfact="timing" data-to="${w.timing === 'queue' ? 'anytime' : 'queue'}">${w.timing === 'queue' ? 'Post through the day' : 'Use queue times'}</button>` : ''}
         <button class="small" data-wfact="queue">${queueOpen ? 'Hide videos' : 'Videos'}</button>
         <button class="small" data-wfact="delete">Delete</button>
       </div>
@@ -596,6 +609,13 @@ $('workflows').addEventListener('click', async (e) => {
   const id = card.dataset.wf;
   const { wfact, item, vid } = e.target.dataset;
   try {
+    if (wfact === 'timing') {
+      const to = e.target.dataset.to;
+      await api('/api/workflows/' + id, { method: 'PATCH', body: JSON.stringify({ timing: to }) });
+      toast(to === 'queue' ? (calData?.queue.times.length ? 'Past videos now go out at your queue times' : 'Now add a queue time, or past videos will wait') : 'Past videos now go out through the day');
+      if (to === 'queue' && !calData?.queue.times.length) $('queueTimes').open = true;
+      loadCalendar();
+    }
     if (wfact === 'toggle') {
       const paused = e.target.textContent.trim() === 'Resume';
       await api(`/api/workflows/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled: paused }) });
@@ -635,7 +655,7 @@ darkQuery.addEventListener('change', paintThemeButton); // follows the phone/com
 paintThemeButton();
 
 // ---------- Tabs ----------
-const TABS = ['post', 'workflows', 'videos', 'releases', 'account', 'admin'];
+const TABS = ['post', 'workflows', 'videos', 'performance', 'releases', 'account', 'admin'];
 function showTab() {
   const wanted = location.hash.slice(1);
   let tab = TABS.includes(wanted) ? wanted : 'post';
@@ -646,7 +666,8 @@ function showTab() {
   });
   for (const t of TABS) $(t + 'View').hidden = t !== tab;
   if (tab === 'videos') loadVideos();
-  if (tab === 'workflows') loadWorkflows();
+  if (tab === 'workflows') { loadWorkflows(); loadCalendar(); }
+  if (tab === 'performance') loadPerformance();
   if (tab === 'releases') loadReleases(true);
   if (tab === 'account') loadAccount();
   if (tab === 'admin') loadAdmin();
@@ -795,6 +816,275 @@ $('videoTable').addEventListener('click', async (e) => {
 
 $('videoSearch').addEventListener('input', () => renderVideos(true));
 $('videoFilter').addEventListener('change', () => renderVideos(true));
+
+// ---------- Calendar (Workflows tab) ----------
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const localInput = (d) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const startOfWeek = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay());
+const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+let calWeek = startOfWeek(new Date());
+let calData = null, calPicked = null, calDragging = null, calTimer;
+
+async function loadCalendar() {
+  clearTimeout(calTimer);
+  const week = calWeek;
+  try {
+    const q = new URLSearchParams({ from: week.toISOString(), to: plusDays(week, 7).toISOString() });
+    const data = await api('/api/calendar?' + q);
+    if (week !== calWeek) return; // you've moved on to another week meanwhile
+    calData = data;
+    if (!calDragging) renderCalendar();
+    renderQueueTimes();
+  } catch (err) { toast(err.message, true); }
+  calTimer = setTimeout(() => { if (!$('workflowsView').hidden) loadCalendar(); }, 20000);
+}
+
+const CAL_LABEL = { scheduled: '', planned: 'Planned', posting: 'Posting…', queued: 'Posting…', done: 'Posted', partial: 'Partly posted', failed: 'Failed' };
+function calItem(e) {
+  const label = CAL_LABEL[e.status] ?? e.status;
+  const inner = `<span class="mono">${clock(e.at)}${label ? ' · ' + label : ''}</span><b>${esc(e.title || 'Untitled')}</b><span class="chans">${e.channels.map((c) => badge(c, 'sm')).join('')}</span>`;
+  if (e.status === 'scheduled') return `<button type="button" class="cal-item scheduled ${calPicked === e.id ? 'picked' : ''}" draggable="true" data-id="${e.id}" title="Drag to move, or click to change">${inner}</button>`;
+  return `<div class="cal-item ${e.status}" ${e.workflow ? `title="${esc(e.workflow)}"` : ''}>${inner}</div>`;
+}
+function renderCalendar() {
+  const now = new Date(), todayKey = now.toDateString();
+  const end = plusDays(calWeek, 6), f = (d, o) => d.toLocaleDateString(undefined, o);
+  $('calRange').textContent = `${f(calWeek, { month: 'short', day: 'numeric' })} – ${f(end, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  draw($('cal'), Array.from({ length: 7 }, (_, i) => {
+    const day = plusDays(calWeek, i), key = day.toDateString();
+    const on = (iso) => new Date(iso).toDateString() === key;
+    const items = [...calData.entries.filter((e) => on(e.at)).map((e) => [e.at, calItem(e)]),
+      ...calData.open.filter(on).map((s) => [s, `<div class="cal-open" data-slot="${s}">${clock(s)} · open</div>`])].sort((a, b) => a[0].localeCompare(b[0]));
+    const past = plusDays(day, 1) <= now;
+    return `<div class="cal-day ${key === todayKey ? 'today' : ''} ${past ? 'past' : ''} ${items.length ? '' : 'nothing'}" data-day="${localInput(day)}">
+      <div class="cal-date">${DAYS[day.getDay()]} ${day.getDate()}</div>${items.map((x) => x[1]).join('')}</div>`;
+  }).join(''));
+  const picked = calPicked && calData.entries.find((e) => e.id === calPicked && e.status === 'scheduled');
+  if (!picked) closeCalEdit();
+}
+
+function pickCal(id) {
+  const e = calData.entries.find((x) => x.id === id);
+  calPicked = id;
+  $('calEditTitle').textContent = e.title || 'Untitled';
+  $('calEditAt').value = localInput(new Date(e.at));
+  $('calEdit').querySelector('[data-cal=queue]').hidden = !calData.queue.times.length;
+  $('calEdit').hidden = false;
+  renderCalendar();
+}
+function closeCalEdit() {
+  $('calEdit').hidden = true;
+  calPicked = null;
+  $('cal').querySelector('.picked')?.classList.remove('picked');
+}
+async function movePost(id, body) {
+  try {
+    const { scheduledAt } = await api('/api/posts/' + id, { method: 'PATCH', body: JSON.stringify(body) });
+    toast(`Moved to ${fmtTime(scheduledAt)}`);
+    closeCalEdit();
+    loadPosts();
+    loadStatus().catch(() => {});
+  } catch (err) { toast(err.message, true); }
+  loadCalendar();
+}
+
+$('cal').addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (b) pickCal(b.dataset.id); });
+$('calEdit').addEventListener('click', async (e) => {
+  const act = e.target.dataset.cal, id = calPicked;
+  if (!act) return;
+  if (act === 'close') return closeCalEdit();
+  if (act === 'save') {
+    const when = new Date($('calEditAt').value);
+    return isNaN(when) ? toast('Pick a time', true) : movePost(id, { scheduledAt: when.toISOString() });
+  }
+  if (act === 'queue') return movePost(id, { queue: true });
+  try {
+    if (act === 'now') {
+      if (!confirm('Post this now?')) return;
+      await api(`/api/posts/${id}/now`, { method: 'POST' });
+    } else if (act === 'cancel') {
+      if (!confirm('Cancel this post? The video is deleted from Crosspost.')) return;
+      await api('/api/posts/' + id, { method: 'DELETE' });
+    }
+    closeCalEdit(); loadPosts(); loadCalendar(); loadStatus().catch(() => {});
+  } catch (err) { toast(err.message, true); }
+});
+
+// Drag to another day (keeps the time) or onto an open queue time (takes its time).
+$('cal').addEventListener('dragstart', (e) => {
+  const b = e.target.closest?.('button[data-id]');
+  if (!b) return;
+  calDragging = b.dataset.id;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', calDragging);
+});
+const dropZone = (e) => e.target.closest('.cal-open') || e.target.closest('.cal-day');
+const clearOver = () => $('cal').querySelectorAll('.over').forEach((x) => x.classList.remove('over'));
+$('cal').addEventListener('dragover', (e) => {
+  const zone = calDragging && dropZone(e);
+  if (!zone) return;
+  e.preventDefault();
+  if (!zone.classList.contains('over')) { clearOver(); zone.classList.add('over'); }
+});
+$('cal').addEventListener('dragend', () => { calDragging = null; clearOver(); });
+$('cal').addEventListener('drop', (e) => {
+  const zone = dropZone(e), id = calDragging;
+  if (!zone || !id) return;
+  e.preventDefault();
+  calDragging = null; clearOver();
+  const was = new Date(calData.entries.find((x) => x.id === id).at);
+  let to;
+  if (zone.dataset.slot) to = new Date(zone.dataset.slot);
+  else { to = new Date(zone.dataset.day); to.setHours(was.getHours(), was.getMinutes(), 0, 0); }
+  if (to.getTime() !== was.getTime()) movePost(id, { scheduledAt: to.toISOString() });
+});
+const goWeek = (d) => { calWeek = d; closeCalEdit(); loadCalendar(); };
+$('calPrev').addEventListener('click', () => goWeek(plusDays(calWeek, -7)));
+$('calNext').addEventListener('click', () => goWeek(plusDays(calWeek, 7)));
+$('calToday').addEventListener('click', () => goWeek(startOfWeek(new Date())));
+
+// ---- Queue times ----
+const queueDays = new Set([1, 2, 3, 4, 5]);
+function renderQueueDays() {
+  $('queueDays').innerHTML = DAYS.map((d, i) => `<label class="chip ${queueDays.has(i) ? 'checked' : ''}"><input type="checkbox" value="${i}" ${queueDays.has(i) ? 'checked' : ''} />${d}</label>`).join('');
+}
+$('queueDays').addEventListener('change', (e) => { const d = Number(e.target.value); e.target.checked ? queueDays.add(d) : queueDays.delete(d); renderQueueDays(); });
+const dayNames = (days) => ({ '0123456': 'Every day', '12345': 'Weekdays', '06': 'Weekends' })[days.join('')] || days.map((d) => DAYS[d]).join(', ');
+const timeName = (t) => new Date(`2026-01-01T${t}:00`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+function renderQueueTimes() {
+  const { times, tz } = calData.queue;
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  $('queueIntro').textContent = times.length
+    ? `“Add to queue” on the Post tab takes the next open time. Workflows set to queue times fill the rest with past videos.${tz !== here ? ` Times are in ${tz.replace(/_/g, ' ')}.` : ''}`
+    : 'Pick the times you like to post, such as weekdays at 6 PM. Then add videos to the queue and Crosspost spaces them out for you.';
+  draw($('queueList'), times.map((t) => `<li><div class="grow"><span class="name">${timeName(t.time)}</span> <span class="mono">${dayNames(t.days)}</span></div><button class="small" type="button" data-drop="${t.id}">Remove</button></li>`).join(''));
+}
+async function saveQueue(times) {
+  // Existing times keep their time zone; a first set of times uses the one you're in now.
+  const tz = calData.queue.times.length ? calData.queue.tz : Intl.DateTimeFormat().resolvedOptions().timeZone;
+  try { await api('/api/queue', { method: 'PUT', body: JSON.stringify({ tz, times }) }); await loadStatus(); } catch (err) { toast(err.message, true); }
+  loadCalendar();
+}
+$('queueForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!calData) return;
+  if (!queueDays.size) return toast('Pick at least one day', true);
+  saveQueue([...calData.queue.times, { days: [...queueDays], time: $('queueTime').value }]);
+});
+$('queueList').addEventListener('click', (e) => { const id = e.target.dataset.drop; if (id) saveQueue(calData.queue.times.filter((t) => t.id !== id)); });
+renderQueueDays();
+
+// ---------- Performance tab ----------
+let perf = null, perfTimer;
+const short = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+const full = (n) => Number(n).toLocaleString();
+const num = (n) => (n === null || n === undefined ? '<span class="none">–</span>' : `<span title="${full(n)}">${short.format(n)}</span>`);
+const sum = (list, m) => { const have = list.map((c) => c[m]).filter((n) => n !== null && n !== undefined); return have.length ? have.reduce((a, b) => a + b, 0) : null; };
+try { $('perfPeriod').value = localStorage.getItem('crosspost.perfPeriod') || '30'; } catch {}
+
+async function loadPerformance(refresh = false) {
+  clearTimeout(perfTimer);
+  try {
+    perf = refresh ? await api('/api/performance/refresh', { method: 'POST' }) : await api('/api/performance');
+    // First visit: fetch the numbers without being asked. (An admin who is only viewing can't start that.)
+    if (!perf.at && !perf.running && !refresh && !(status?.openedBy && !status.openedBy.changes)) return loadPerformance(true);
+    renderPerformance();
+  } catch (err) { toast(err.message, true); }
+  if (perf?.running) perfTimer = setTimeout(loadPerformance, 2000);
+}
+
+function renderPerformance() {
+  const days = Number($('perfPeriod').value);
+  const since = days ? new Date(Date.now() - days * 86400000).toISOString() : '';
+  const rows = perf.videos.filter((v) => v.at >= since);
+  const channels = PLATFORMS.filter((p) => perf.platforms[p]);
+  const cells = (p) => rows.map((v) => v.platforms[p]).filter(Boolean);
+
+  $('perfRefresh').disabled = perf.running;
+  $('perfRefresh').textContent = perf.running ? 'Updating…' : 'Refresh';
+  $('perfAt').textContent = perf.at ? `Updated ${fmtTime(perf.at)}` : '';
+  draw($('perfErrors'), channels.filter((p) => perf.platforms[p].error).map((p) => `<div class="stage failed perf-error">${badge(p, 'sm')}<div class="label"><b>${CHANNELS[p].label}</b><span>${perf.platforms[p].at ? 'Showing earlier numbers' : 'No numbers yet'}</span></div><span class="pct">✕</span>
+    <div class="why"><p>${esc(perf.platforms[p].error)}</p><details data-k="perf-${p}"><summary>Platform's message</summary><pre>${esc(perf.platforms[p].detail)}</pre></details></div></div>`).join(''));
+
+  const views = sum(rows.flatMap((v) => Object.values(v.platforms)), 'views');
+  const likes = sum(rows.flatMap((v) => Object.values(v.platforms)), 'likes');
+  $('perfViews').textContent = views === null ? '–' : short.format(views);
+  $('perfSub').textContent = rows.length ? `views on ${rows.length} video${rows.length === 1 ? '' : 's'}${likes === null ? '' : ` · ${full(likes)} likes`}` : 'views';
+  renderGrowth();
+
+  if (!channels.length) {
+    draw($('perfChannels'), `<p class="empty">${perf.running ? 'Getting your numbers…' : 'Connect a channel on the Post tab to see how your videos do.'}</p>`);
+    draw($('perfVideos'), '<p class="empty">No videos yet.</p>');
+    return;
+  }
+  const table = channels.map((p) => {
+    const c = cells(p), withViews = c.filter((x) => x.views !== null && x.views !== undefined);
+    return { p, count: c.length, views: sum(c, 'views'), avg: withViews.length ? sum(withViews, 'views') / withViews.length : null, likes: sum(c, 'likes'), comments: sum(c, 'comments'), shares: sum(c, 'shares') };
+  });
+  const top = Math.max(0, ...table.map((t) => t.avg || 0));
+  const td = (label, html, cls = '') => `<td class="${cls}"><span class="lbl">${label}</span>${html}</td>`;
+  const missing = channels.filter((p) => perf.platforms[p].noViews);
+  draw($('perfChannels'), `<table class="ptable"><thead><tr><th>Channel</th><th class="avg">Average views per video</th><th>Videos</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th></tr></thead><tbody>
+    ${table.map((t) => `<tr><td><span class="chan">${badge(t.p, 'sm')}${CHANNELS[t.p].label}</span></td>
+      ${td('Average views', `${num(t.avg === null ? null : Math.round(t.avg))}${t.avg !== null && top ? `<div class="meter"><i style="width:${(t.avg / top) * 100}%"></i></div>` : ''}`, 'avg')}
+      ${td('Videos', num(t.count))}${td('Views', num(t.views))}${td('Likes', num(t.likes))}${td('Comments', num(t.comments))}${td('Shares', num(t.shares))}</tr>`).join('')}</tbody></table>
+    <p class="mono perf-note">Each platform counts a view its own way, so compare a channel with itself over time more than with the others. “–” means the platform doesn't give that number.${missing.length ? ` ${missing.map((p) => CHANNELS[p].label).join(' and ')} ${missing.length > 1 ? "aren't" : "isn't"} giving view counts; see “Performance” in the README for the extra Meta permissions.` : ''}</p>`);
+
+  const by = $('perfSort').value;
+  const score = (v) => (by === 'at' ? v.at : sum(Object.values(v.platforms), by) ?? -1);
+  const sorted = [...rows].sort((a, b) => (score(a) < score(b) ? 1 : score(a) > score(b) ? -1 : 0));
+  const LIMIT = 100;
+  draw($('perfVideos'), !rows.length ? `<p class="empty">${perf.videos.length ? 'No videos in this period.' : perf.running ? 'Getting your numbers…' : 'No videos yet.'}</p>`
+    : `${perf.scanned ? '' : '<p class="mono perf-note">To line up the same video across channels, run “Scan my channels” on the Videos tab once.</p>'}
+    <table class="ptable"><thead><tr><th>Video</th>${channels.map((p) => `<th><span class="chan">${badge(p, 'sm')}${CHANNELS[p].label}</span></th>`).join('')}<th>Total views</th></tr></thead><tbody>
+    ${sorted.slice(0, LIMIT).map((v) => {
+      const list = channels.map((p) => v.platforms[p]?.views ?? -1), max = Math.max(...list);
+      const several = list.filter((n) => n >= 0).length > 1;
+      return `<tr><td><div class="title">${esc(v.title || 'Untitled')}</div><div class="mono">${fmtDate(v.at)}</div></td>${channels.map((p) => {
+        const c = v.platforms[p], lbl = `<span class="lbl">${badge(p, 'sm')}</span>`;
+        if (!c) return `<td>${lbl}<span class="none">Not posted</span></td>`;
+        const n = num(c.views);
+        return `<td>${lbl}<span class="${several && c.views === max && max > 0 ? 'best' : ''}">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${n}</a>` : n}</span><div class="mono">${c.likes === null ? '' : `${short.format(c.likes)} likes`}</div></td>`;
+      }).join('')}${td('Total', num(sum(Object.values(v.platforms), 'views')))}</tr>`;
+    }).join('')}</tbody></table>${sorted.length > LIMIT ? `<p class="mono perf-note">Showing the first ${LIMIT} of ${sorted.length}. Pick a shorter period or another order to see others.</p>` : ''}`);
+}
+
+// Views gained per day, all channels together. Builds up from the day Crosspost starts tracking.
+function renderGrowth() {
+  const known = Object.keys(perf.days).sort();
+  if (!known.length) {
+    draw($('perfChart'), '<p class="mono">Views gained per day will appear here as Crosspost tracks them, starting today.</p>');
+    return;
+  }
+  const last = Date.parse(perf.today + 'T12:00:00Z');
+  const list = Array.from({ length: 30 }, (_, i) => new Date(last - (29 - i) * 86400000).toISOString().slice(0, 10))
+    .map((d) => ({ d, n: d < known[0] ? null : Object.values(perf.days[d] || {}).reduce((a, x) => a + (x.views || 0), 0) }));
+  const max = Math.max(1, ...list.map((x) => x.n || 0));
+  const name = (d) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const total = (n) => list.slice(-n).reduce((a, x) => a + (x.n || 0), 0);
+  const H = 136, W = 600, step = W / 30, w = Math.min(16, step - 4);
+  draw($('perfChart'), `<div class="chart"><div class="chart-head mono"><span>Views gained per day</span><span>+${full(total(7))} in the last 7 days</span></div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Views gained per day over the last 30 days, ${full(total(30))} in all">
+      <line class="axis" x1="0" x2="${W}" y1="${H - .5}" y2="${H - .5}" vector-effect="non-scaling-stroke" />
+      ${list.map((x, i) => {
+        if (x.n === null) return '';
+        const h = x.n ? Math.max(2, (x.n / max) * (H - 24)) : 0;
+        return `<rect class="hit" tabindex="0" x="${i * step}" y="0" width="${step}" height="${H}" data-tip="${name(x.d)}: +${full(x.n)} views" data-x="${((i + .5) / 30) * 100}" /><rect class="bar-mark" pointer-events="none" x="${i * step + (step - w) / 2}" y="${H - h}" width="${w}" height="${h}" />`;
+      }).join('')}
+    </svg><div class="chart-foot mono"><span>${name(list[0].d)}</span><span>Today</span></div><div class="chart-tip" hidden></div></div>`);
+}
+const tip = (e) => {
+  const box = $('perfChart').querySelector('.chart-tip'), t = e.target.dataset?.tip;
+  if (!box) return;
+  box.hidden = !t;
+  if (t) { box.textContent = t; box.style.left = Math.min(88, Math.max(12, Number(e.target.dataset.x))) + '%'; }
+};
+for (const ev of ['pointerover', 'focusin']) $('perfChart').addEventListener(ev, tip);
+for (const ev of ['pointerleave', 'focusout']) $('perfChart').addEventListener(ev, () => { const b = $('perfChart').querySelector('.chart-tip'); if (b) b.hidden = true; });
+$('perfRefresh').addEventListener('click', () => loadPerformance(true));
+$('perfPeriod').addEventListener('change', () => { try { localStorage.setItem('crosspost.perfPeriod', $('perfPeriod').value); } catch {} if (perf) renderPerformance(); });
+$('perfSort').addEventListener('change', () => perf && renderPerformance());
 
 // ---------- Account page ----------
 const accessRow = (e, who) => `<li><div class="grow"><div class="name">${esc(who)}</div>

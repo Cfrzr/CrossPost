@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.5",
+    "date": "2026-12-21",
+    "title": "Calendar, queue and performance",
+    "notes": [
+      "Workflows has a calendar of your week: what went out, what's scheduled and what's planned. Drag a scheduled post to another day, or click it to change the time.",
+      "Set queue times such as weekdays at 6 PM. “Add to queue” on the Post tab gives your video the next open one.",
+      "Workflows can send past videos at your queue times instead of through the day.",
+      "The new Performance tab shows views, likes, comments and shares for each video, side by side across your channels.",
+      "Performance updates every 6 hours and tracks the views you gain each day from now on."
+    ]
+  },
+  {
     "version": "2.4",
     "date": "2026-12-21",
     "title": "Admin panel",

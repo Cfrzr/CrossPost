@@ -80,13 +80,23 @@ Every platform requires you to register a free "developer app" that you own. Thi
 
 Crosspost checks TikTok every 5 minutes. A failed download is tried again after 15 minutes and after an hour. If 3 fail in a row, downloads pause for an hour.
 
+### Calendar and queue
+The Workflows tab shows your week. Drag a scheduled post to another day, or click it to change its time.
+
+Under **Queue times**, add the times you like to post. **Add to queue** on the Post tab takes the next open one. A workflow set to **queue times** fills open ones with past videos; those show as "Planned", which is an estimate.
+
+### Performance
+Views, likes, comments and shares for the newest 500 videos per channel, updated every 6 hours. Views gained per day are counted from the first update on.
+
+Facebook only gives view counts to apps with extra permissions. To get them: add `read_insights`, `pages_manage_engagement` and `instagram_manage_insights` to your Meta app, set `META_INSIGHTS=1`, then disconnect and reconnect Facebook. If your app uses a `META_CONFIG_ID`, add the permissions to that configuration instead.
+
 ### Admin panel
 The admin account has an **Admin** page: who can sign in, their channels, recent results and problems.
 
 **Open account** shows Crosspost as that person sees it. It starts view-only; **Allow changes** lets you post, retry and edit workflows for real on their channels. Only they can change their password or connect channels. It ends after an hour, and their Account page shows when it happened.
 
 ### Files and storage
-Uploaded videos are kept in `data/uploads/` until every channel succeeds, then deleted automatically. Videos from failed posts are kept 14 days for Retry. Uploads are limited to 1 GB (change it with `MAX_UPLOAD_MB`). Your logins are stored in `data/db.json`, with copies from the last 7 days in `data/backups/`. `data/session-secret` signs the login cookies. Keep all of these private.
+Uploaded videos are kept in `data/uploads/` until every channel succeeds, then deleted automatically. Videos from failed posts are kept 14 days for Retry. Uploads are limited to 1 GB (change it with `MAX_UPLOAD_MB`). Your logins are stored in `data/db.json`, with copies from the last 7 days in `data/backups/`. The Performance numbers are in `data/stats/`. `data/session-secret` signs the login cookies. Keep all of these private.
 
 ## Running it online (Railway)
 Set these variables on the host: `APP_PASSWORD` (required: the app won't start online without it), `BASE_URL=https://your-domain`, `DATA_DIR=/data` (mount a volume at `/data`), plus your platform keys. Update every platform's redirect URI to `https://your-domain/auth/<youtube|meta|tiktok>/callback`. For the full walkthrough, see the "Put it online" section of the install guide.

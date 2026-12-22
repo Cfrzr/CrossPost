@@ -76,7 +76,7 @@ Micro and Text sit together as the small tier. The jump from Text to Display is 
 - **Radius:** 12px on panels and the tab bar, 8px on inputs, buttons and tabs, 999px only for status pills and the toggle. Lists inside panels are square.
 - **Depth comes from surface steps and hairlines, not shadows.** Panels are one step lighter than the page with a 1px `--rule` border. The header has no fill. The only shadow allowed is on the floating toast.
 - **Layout:** bone page; content lives in cream panels (`.panel`). Left-aligned. The Post tab uses an asymmetric two-column grid on desktop (composer about 60%, channels and posts about 40%), stacking to one column under 900px.
-- **Navigation:** a segmented control under the title (`.tabs-row` > `.tab`): Post, Workflows, Videos, Release notes. The active tab is filled with `--strong`.
+- **Navigation:** a segmented control under the title (`.tabs-row` > `.tab`): Post, Workflows, Videos, Performance, Release notes (“Notes” on phones). The active tab is filled with `--strong`.
 - **Channels** are a vertical list (one row per platform: badge, name, account, action), not tiles.
 
 ## 5. Components: reuse these, never hand-roll new ones
@@ -97,6 +97,9 @@ shadcn/ui is not available here. These are the repo's primitives, with their sha
 | Disclosure (`Collapsible`) | `<details class="options">` | Visibility options |
 | Tabs (`Tabs`) | `.tabs`, `.tab`, `.tab.active`; `showTab()` in `public/app.js` | Top navigation, driven by the URL hash |
 | Panel (`Card`, flat) | `.panel` in `public/styles.css` | Every content section. Square corners, no shadow |
+| Calendar | `.cal`, `.cal-day`, `.cal-item.<status>`, `.cal-open`; `renderCalendar()` in `public/app.js` | Workflows tab. Entries are flat strips with a left rule, never cards |
+| Numbers table | `.ptable` (stacks on phones), `.meter` | Performance tab |
+| Bar chart | `.chart`; `renderGrowth()` in `public/app.js` | One series only, in `--accent`; brand colours stay in the badges |
 | Open-account bar | `.open-bar`, `.open-bar.changes`; `renderOpenBar()` in `public/app.js` | Every page while an admin has someone's account open |
 | User row | `.user-row`; `userRow()` in `public/app.js` | Admin page |
 | Toast (`Sonner`) | `#toast`, `.toast`, `.toast.bad`; `toast(msg, bad)` in `public/app.js` | All transient feedback |

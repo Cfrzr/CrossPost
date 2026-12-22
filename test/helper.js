@@ -30,6 +30,8 @@ const world = {
   tiktokGivesId: true, // public id available straight away?
   delay: 20,
   errors: {},          // channel → [status, body] sent instead of the upload's normal reply
+  stats: {},           // video id → { views, likes, comments, shares }
+  metaViews: true,     // does the Meta app have the permissions for view counts?
   downloadFails: 0,    // how many TikTok downloads fail next
 };
 const json = (body, status = 200, headers) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers });
@@ -72,7 +74,10 @@ global.fetch = async (url, o = {}) => {
   if (pathname === '/youtube/v3/playlistItems') {
     return json({ items: world.live.youtube.map((v) => ({ snippet: { title: v.title, description: v.caption || '' }, contentDetails: { videoId: v.id, videoPublishedAt: v.at } })) });
   }
+  if (pathname === '/youtube/v3/videos') return json({ items: q('id').split(',').filter((id) => id).map((id) => { const s = world.stats[id] || {}; return { id, statistics: { viewCount: String(s.views || 0), likeCount: String(s.likes || 0), commentCount: '0' } }; }) });
   // Facebook
+  const wants = searchParams.get('fields') || '';
+  if (!world.metaViews && /video_insights|total_views_count|insights\.metric/.test(wants)) return json({ error: { message: 'Missing permission', code: 200 } }, 403);
   if (pathname.endsWith('/pg/videos') && o.method === 'POST') {
     const sent = await new Response(o.body, { headers: o.headers }).formData(); // a real parser checks the form
     if (!sent.get('source').size) throw new Error('empty video');
@@ -80,12 +85,12 @@ global.fetch = async (url, o = {}) => {
     const r = publish('facebook', { id, title: sent.get('title') || '', caption: sent.get('description') });
     return r === 'rejected' ? json({ error: { message: 'Bad video' } }, 400) : r === 'lost' ? lostReply() : json({ id });
   }
-  if (pathname.endsWith('/pg/videos')) return json({ data: world.live.facebook.map((v) => ({ id: v.id, title: v.title, description: v.caption, created_time: v.at })) });
+  if (pathname.endsWith('/pg/videos')) return json({ data: world.live.facebook.map((v) => ({ id: v.id, title: v.title, description: v.caption, created_time: v.at, ...(wants.includes('likes') && { likes: { summary: { total_count: world.stats[v.id]?.likes || 0 } } }), ...(wants.includes('video_insights') && { video_insights: { data: [{ name: 'fb_reels_total_plays', values: [{ value: world.stats[v.id]?.views || 0 }] }] } }) })) });
   if (pathname.endsWith('/pg/video_reels')) return json({ data: [] });
   // Instagram
   if (hostname === 'rupload.facebook.com') return json({ success: true });
   if (pathname.endsWith('/ig/media') && o.method === 'POST') { const id = 'box' + ++n; sessions.set(id, { caption: q('caption') }); return json({ id }); }
-  if (pathname.endsWith('/ig/media')) return json({ data: world.live.instagram.map((v) => ({ id: v.id, caption: v.caption, timestamp: v.at, media_type: 'VIDEO' })) });
+  if (pathname.endsWith('/ig/media')) return json({ data: world.live.instagram.map((v) => ({ id: v.id, caption: v.caption, timestamp: v.at, media_type: 'VIDEO', like_count: world.stats[v.id]?.likes || 0, comments_count: 0, ...(wants.includes('total_views_count') && { total_views_count: world.stats[v.id]?.views || 0 }) })) });
   if (pathname.endsWith('/ig/media_publish')) {
     if (world.errors.instagram) return json(world.errors.instagram[1], world.errors.instagram[0]);
     const box = sessions.get(q('creation_id'));
@@ -115,7 +120,7 @@ global.fetch = async (url, o = {}) => {
     const s = sessions.get(JSON.parse(o.body).publish_id);
     return json(`{"data":{"status":"${s.videoId ? 'PUBLISH_COMPLETE' : 'PROCESSING_UPLOAD'}","publicaly_available_post_id":[${world.tiktokGivesId && s.videoId ? s.videoId : ''}]},"error":{"code":"ok"}}`);
   }
-  if (pathname.endsWith('/video/list/')) return json({ data: { videos: [...world.tiktokFeed].reverse(), has_more: false }, error: { code: 'ok' } });
+  if (pathname.endsWith('/video/list/')) return json({ data: { videos: [...world.tiktokFeed].reverse().map((v) => ({ ...v, ...(wants.includes('view_count') && { view_count: world.stats[v.id]?.views || 0, like_count: world.stats[v.id]?.likes || 0, comment_count: 0, share_count: 1 }) })), has_more: false }, error: { code: 'ok' } });
   throw new Error('Unexpected request in test: ' + url);
 };
 const tiktokVideo = (id, caption, at) => ({ id: String(id), create_time: Math.floor(at / 1000), video_description: caption, share_url: 'https://tiktok/' + id });
@@ -161,6 +166,6 @@ const counts = () => Object.fromEntries(Object.entries(world.live).map(([k, v]) 
 async function workflow(mode, destinations) { return (await api('POST', '/api/workflows', { mode, destinations })).body; }
 async function runWorkflow(id) { await api('POST', `/api/workflows/${id}/run`); await wait(50); return idle(); }
 async function scan() { await api('POST', '/api/videos/scan'); return until(async () => { const d = await get('/api/videos'); return !d.scan.running && d; }, 'scan'); }
-function reset() { for (const k of Object.keys(world.live)) world.live[k] = []; world.tiktokFeed = []; world.fail = {}; world.errors = {}; world.downloadFails = 0; world.tiktokGivesId = true; }
+function reset() { for (const k of Object.keys(world.live)) world.live[k] = []; world.tiktokFeed = []; world.fail = {}; world.errors = {}; world.downloadFails = 0; world.stats = {}; world.metaViews = true; world.tiktokGivesId = true; }
 
 module.exports = { BASE, realFetch, json, dir, USER, world, seed, seedData, connections, start, api, get, upload, until, idle, counts, workflow, runWorkflow, scan, reset, tiktokVideo, wait, now, day };
