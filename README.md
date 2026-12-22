@@ -80,6 +80,11 @@ Every platform requires you to register a free "developer app" that you own. Thi
 
 Crosspost checks TikTok every 5 minutes. A failed download is tried again after 15 minutes and after an hour. If 3 fail in a row, downloads pause for an hour.
 
+### Admin panel
+The admin account has an **Admin** page: who can sign in, their channels, recent results and problems.
+
+**Open account** shows Crosspost as that person sees it. It starts view-only; **Allow changes** lets you post, retry and edit workflows for real on their channels. Only they can change their password or connect channels. It ends after an hour, and their Account page shows when it happened.
+
 ### Files and storage
 Uploaded videos are kept in `data/uploads/` until every channel succeeds, then deleted automatically. Videos from failed posts are kept 14 days for Retry. Uploads are limited to 1 GB (change it with `MAX_UPLOAD_MB`). Your logins are stored in `data/db.json`, with copies from the last 7 days in `data/backups/`. `data/session-secret` signs the login cookies. Keep all of these private.
 

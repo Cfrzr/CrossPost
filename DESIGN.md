@@ -97,6 +97,8 @@ shadcn/ui is not available here. These are the repo's primitives, with their sha
 | Disclosure (`Collapsible`) | `<details class="options">` | Visibility options |
 | Tabs (`Tabs`) | `.tabs`, `.tab`, `.tab.active`; `showTab()` in `public/app.js` | Top navigation, driven by the URL hash |
 | Panel (`Card`, flat) | `.panel` in `public/styles.css` | Every content section. Square corners, no shadow |
+| Open-account bar | `.open-bar`, `.open-bar.changes`; `renderOpenBar()` in `public/app.js` | Every page while an admin has someone's account open |
+| User row | `.user-row`; `userRow()` in `public/app.js` | Admin page |
 | Toast (`Sonner`) | `#toast`, `.toast`, `.toast.bad`; `toast(msg, bad)` in `public/app.js` | All transient feedback |
 | Connection row | `renderConnections()` in `public/app.js` (moves from `.conn` tile to a list row) | Channels list |
 | Post row | `loadPosts()` in `public/app.js` → `.post`, `.results`, `.res`, `.notes` | Queue / history |

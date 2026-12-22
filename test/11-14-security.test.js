@@ -62,7 +62,7 @@ test('"Remember me" lasts 30 days; without it the cookie ends with the browser, 
   const on = await sign({ remember: '1' }), off = await sign({});
   assert.match(on.headers.get('set-cookie'), /Max-Age=2592000/);
   assert.ok(days(on) > 29.9);
-  assert.doesNotMatch(off.headers.get('set-cookie'), /Max-Age/);
+  assert.doesNotMatch(off.headers.getSetCookie()[0], /Max-Age/);
   assert.ok(days(off) <= 1);
   // Changing the password keeps the choice made on that device.
   let current = 'new password 1';

@@ -101,6 +101,30 @@ body { background: var(--dominant); color: var(--ink); font: 400 15px/24px var(-
 .stack { display: grid; gap: var(--s1); }
 .stack p { margin: 0; }
 
+/* ---------- Admin ---------- */
+.section-gap { margin-top: var(--s3); }
+.section-gap-s { margin-top: var(--s1); }
+.add-user { max-width: 400px; margin-top: var(--s2); }
+.list > li.user-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--s1) var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--rule); }
+.user-row .name { font-weight: 800; }
+.user-row .acts { display: flex; flex-wrap: wrap; gap: var(--s1); justify-content: flex-end; align-content: start; }
+.user-row .full { grid-column: 1 / -1; }
+.user-chans { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin-top: var(--s1); }
+.user-chans span.chan { display: inline-flex; align-items: center; gap: var(--s1); overflow-wrap: anywhere; }
+.user-chans .off { color: var(--ink-soft); }
+.problem { padding: var(--s1) 0; }
+.problem p { margin: 0; }
+.problem pre { margin: var(--s1) 0 0; font: 400 13px/16px var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .list > li.user-row { grid-template-columns: minmax(0, 1fr); } .user-row .acts { justify-content: flex-start; } }
+
+/* Shown on every page while an admin has someone else's account open. */
+.open-bar { position: sticky; top: 0; z-index: 9; background: var(--strong); color: var(--strong-ink); padding-top: var(--safe-t); }
+.open-bar.changes { background: var(--fail); color: var(--accent-ink); }
+.open-inner { max-width: 1280px; margin: 0 auto; padding: var(--s1) calc(var(--s4) + var(--safe-r)) var(--s1) calc(var(--s4) + var(--safe-l)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s3); }
+.open-inner p { margin: 0; font-weight: 600; }
+.open-inner .acts { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.open-inner button { color: var(--ink); background: var(--paper); }
+
 /* ---------- Tabs (segmented control) ---------- */
 .tabs-inner { max-width: 1280px; margin: 0 auto; padding: 0 calc(var(--s4) + var(--safe-r)) var(--s4) calc(var(--s4) + var(--safe-l)); }
 .tabs-row { display: inline-flex; gap: 4px; padding: 4px; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; }
@@ -343,6 +367,7 @@ details.options summary { cursor: pointer; font-weight: 600; }
   .vcell .lbl { display: inline-grid; grid-row: 1 / 5; align-self: start; }
   .scan-bar { flex-direction: column; align-items: stretch; gap: var(--s2); }
   .pair { grid-template-columns: 1fr; gap: var(--s1); }
+  .open-inner { padding-left: calc(var(--s2) + var(--safe-l)); padding-right: calc(var(--s2) + var(--safe-r)); }
   .notice-wrap { padding-left: calc(var(--s2) + var(--safe-l)); padding-right: calc(var(--s2) + var(--safe-r)); }
   .tabs-inner { padding: 0 calc(var(--s2) + var(--safe-r)) var(--s3) calc(var(--s2) + var(--safe-l)); }
 

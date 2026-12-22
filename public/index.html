@@ -20,6 +20,16 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div class="open-bar" id="openBar" hidden>
+    <div class="open-inner">
+      <p id="openText" role="status"></p>
+      <div class="acts">
+        <button class="small" type="button" id="openChanges"></button>
+        <button class="small" type="button" id="openReturn">Back to my account</button>
+      </div>
+    </div>
+  </div>
+
   <header class="band">
     <div class="band-inner">
       <div>
@@ -29,6 +39,7 @@
       <div class="who">
         <span id="who" class="who" hidden>
           <span class="mono" id="whoami"></span>
+          <button class="link" type="button" id="adminBtn" hidden>Admin</button>
           <button class="link" type="button" id="accountBtn">Account</button>
           <form method="POST" action="/logout"><button class="link" type="submit">Sign out</button></form>
         </span>
@@ -240,17 +251,30 @@
         <input type="password" id="pwNext" placeholder="New password (8+ characters)" autocomplete="new-password" minlength="8" required />
         <div><button type="submit" class="small">Update password</button></div>
       </form>
-      <div id="adminArea" hidden>
-        <p class="name" style="margin-top:var(--s3)">People who can sign in</p>
-        <ul class="list" id="userList"></ul>
-        <form id="addUserForm" class="stack" style="margin-top:var(--s2)">
-          <p class="name">Add a person</p>
-          <input id="newUser" placeholder="Username (e.g. sam)" autocapitalize="none" required />
-          <input type="password" id="newPass" placeholder="Their starting password (8+ characters)" autocomplete="new-password" minlength="8" required />
-          <div><button type="submit" class="small">Add person</button></div>
-          <p class="mono">They sign in at this same address and connect their own channels. They can't see yours.</p>
-        </form>
+      <div id="accessArea" hidden>
+        <p class="name section-gap">When an admin opened your account</p>
+        <ul class="list" id="accessList"></ul>
       </div>
+    </section>
+  </main>
+
+  <main class="page" id="adminView" hidden>
+    <section class="panel">
+      <div class="section-head"><h2 class="micro">Admin</h2><span class="mono" id="adminSummary"></span></div>
+      <ul class="list" id="userList"></ul>
+      <details class="options section-gap" id="addUser">
+        <summary>Add a person</summary>
+        <form id="addUserForm" class="stack add-user">
+          <input id="newUser" aria-label="Username" placeholder="Username (e.g. sam)" autocapitalize="none" required />
+          <input type="password" id="newPass" aria-label="Starting password" placeholder="Their starting password (8+ characters)" autocomplete="new-password" minlength="8" required />
+          <div><button type="submit" class="small">Add person</button></div>
+          <p class="mono">They sign in at this same address and connect their own channels. You can open their account from here; they can't see yours.</p>
+        </form>
+      </details>
+      <details class="options section-gap" id="adminLogBox">
+        <summary>Accounts you've opened</summary>
+        <ul class="list" id="adminLog"></ul>
+      </details>
     </section>
   </main>
 

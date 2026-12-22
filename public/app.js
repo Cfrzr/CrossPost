@@ -48,12 +48,46 @@ function draw(el, html) {
 }
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  // X-Account: the account this tab is showing, so the server can refuse if it isn't the one that's open any more.
+  const res = await fetch(path, { headers: { 'Content-Type': 'application/json', ...(status?.user && { 'X-Account': status.user.id }) }, ...opts });
   if (res.status === 401) { location.href = '/login.html'; throw new Error('Signed out'); }
   const body = await res.json().catch(() => ({}));
+  if (body.wrongAccount) showWrongAccount();
   if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
   return body;
 }
+
+// ---------- Someone else's account, opened by an admin ----------
+function renderOpenBar() {
+  const by = status.openedBy;
+  $('openBar').hidden = !by;
+  if (!by) return;
+  const name = status.user.username;
+  $('openBar').classList.toggle('changes', by.changes);
+  $('openText').textContent = by.changes
+    ? `Changes are on in ${name}'s account. Anything you post goes to ${name}'s channels.`
+    : `You're viewing ${name}'s account. Nothing can be changed.`;
+  $('openChanges').textContent = by.changes ? 'Back to viewing only' : 'Allow changes';
+}
+function showWrongAccount() {
+  $('openBar').hidden = false;
+  $('openBar').classList.add('changes');
+  $('openText').textContent = 'This tab is showing a different account from the one that\'s open now. Refresh to continue.';
+  $('openChanges').textContent = 'Refresh';
+  $('openChanges').dataset.refresh = '1';
+  $('openReturn').hidden = true;
+}
+// Always start from a fresh page, so nothing typed or shown for one account carries over to the other.
+const freshStart = (hash = '') => { location.hash = hash; location.reload(); };
+$('openChanges').addEventListener('click', async (e) => {
+  if (e.target.dataset.refresh) return location.reload();
+  const on = !status.openedBy.changes, name = status.user.username;
+  if (on && !confirm(`Allow changes in ${name}'s account? Posts, retries and workflows are real and go to ${name}'s channels. ${name} can see that you did this.`)) return;
+  try { await api('/api/admin/changes', { method: 'POST', body: JSON.stringify({ on }) }); await loadStatus(); } catch (err) { toast(err.message, true); }
+});
+$('openReturn').addEventListener('click', async () => {
+  try { await api('/api/admin/return', { method: 'POST' }); freshStart('admin'); } catch (err) { toast(err.message, true); }
+});
 
 $('noticeDismiss').addEventListener('click', async () => {
   try { await api('/api/notice/dismiss', { method: 'POST' }); $('notice').hidden = true; } catch (err) { toast(err.message, true); }
@@ -66,8 +100,10 @@ async function loadStatus() {
   BRAND_LOGOS = status.brandLogos || {};
   try { localStorage.setItem('crosspost.logos', JSON.stringify(BRAND_LOGOS)); } catch {}
   if (logosChanged) { loadPosts(); loadWorkflows(); if (!$('videosView').hidden) renderVideos(); }
-  $('who').hidden = !status.passwordProtected;
+  $('who').hidden = !status.passwordProtected && !status.user?.admin;
   $('whoami').textContent = status.user ? status.user.username : '';
+  $('adminBtn').hidden = !status.user?.admin;
+  renderOpenBar();
   $('notice').hidden = !status.notice;
   $('noticeText').textContent = (status.notice || '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/, (t) => fmtTime(t));
   $('noticeDismiss').hidden = !status.user?.admin;
@@ -240,6 +276,7 @@ $('composer').addEventListener('submit', (e) => {
     return toast('YouTube needs a title (or at least a caption)', true);
   }
 
+  if (status?.openedBy && !status.openedBy.changes) return toast(`You're only viewing ${status.user.username}'s account. Click “Allow changes” at the top first.`, true);
   const cut = cutChannels();
   if (cut.length && !confirm(`Your caption is too long. The end will be cut off on ${cut.join(', ')}. Post it anyway?`)) return;
 
@@ -266,6 +303,7 @@ $('composer').addEventListener('submit', (e) => {
 
   const xhr = new XMLHttpRequest();
   xhr.open('POST', '/api/posts');
+  if (status?.user) xhr.setRequestHeader('X-Account', status.user.id);
   xhr.upload.onprogress = (ev) => {
     if (!ev.lengthComputable) return;
     const secs = (Date.now() - started) / 1000;
@@ -279,6 +317,7 @@ $('composer').addEventListener('submit', (e) => {
     let body = {};
     try { body = JSON.parse(xhr.responseText); } catch {}
     if (xhr.status === 401) return (location.href = '/login.html');
+    if (body.wrongAccount) showWrongAccount();
     if (xhr.status >= 400) {
       showUpload(100, `Upload rejected: ${body.error || 'HTTP ' + xhr.status}`, 'failed');
       return toast(body.error || 'Upload failed', true);
@@ -596,10 +635,11 @@ darkQuery.addEventListener('change', paintThemeButton); // follows the phone/com
 paintThemeButton();
 
 // ---------- Tabs ----------
-const TABS = ['post', 'workflows', 'videos', 'releases', 'account'];
+const TABS = ['post', 'workflows', 'videos', 'releases', 'account', 'admin'];
 function showTab() {
   const wanted = location.hash.slice(1);
-  const tab = TABS.includes(wanted) ? wanted : 'post';
+  let tab = TABS.includes(wanted) ? wanted : 'post';
+  if (tab === 'admin' && status && !status.user?.admin) tab = 'post';
   document.querySelectorAll('.tab').forEach((t) => {
     t.classList.toggle('active', t.dataset.tab === tab);
     t.toggleAttribute('aria-current', t.dataset.tab === tab);
@@ -609,6 +649,7 @@ function showTab() {
   if (tab === 'workflows') loadWorkflows();
   if (tab === 'releases') loadReleases(true);
   if (tab === 'account') loadAccount();
+  if (tab === 'admin') loadAdmin();
   window.scrollTo(0, 0);
 }
 
@@ -756,19 +797,25 @@ $('videoSearch').addEventListener('input', () => renderVideos(true));
 $('videoFilter').addEventListener('change', () => renderVideos(true));
 
 // ---------- Account page ----------
+const accessRow = (e, who) => `<li><div class="grow"><div class="name">${esc(who)}</div>
+  <div class="acct">${e.event === 'changes' ? 'Turned on changes' : 'Opened to view'} · ${fmtTime(e.at)}</div></div></li>`;
+
 async function loadAccount() {
   try {
     if (!status) await loadStatus();
-    $('adminArea').hidden = !status.user?.admin;
-    if (status.user?.admin) await loadUsers();
+    $('pwForm').hidden = !!status.openedBy || !status.passwordProtected; // only the owner changes their password
+    const log = status.user?.admin ? [] : await api('/api/account/access');
+    $('accessArea').hidden = !!status.user?.admin;
+    $('accessList').innerHTML = log.map((e) => accessRow(e, e.admin)).join('') || '<li class="mono">Never.</li>';
   } catch (err) { toast(err.message, true); }
 }
 let beforeAccount = '#post';
 $('accountBtn').addEventListener('click', () => {
-  if (location.hash !== '#account') beforeAccount = location.hash || '#post';
+  if (!['#account', '#admin'].includes(location.hash)) beforeAccount = location.hash || '#post';
   location.hash = 'account';
 });
 $('accountClose').addEventListener('click', () => (location.hash = beforeAccount));
+$('adminBtn').addEventListener('click', () => (location.hash = 'admin'));
 
 $('pwForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -779,21 +826,50 @@ $('pwForm').addEventListener('submit', async (e) => {
   } catch (err) { toast(err.message, true); }
 });
 
-async function loadUsers() {
-  const list = await api('/api/users');
-  $('userList').innerHTML = list.map((u) => `<li>
-    <div class="grow">
-      <div class="name">${esc(u.username)}${u.admin ? ' <span class="mono">· admin</span>' : ''}${u.id === status.user.id ? ' <span class="mono">· you</span>' : ''}</div>
-      <div class="acct">Added ${fmtTime(u.createdAt)}</div>
+// ---------- Admin panel ----------
+function userRow(u) {
+  const you = u.id === status.user.id;
+  const connected = Object.keys(CHANNELS).filter((ch) => u.channels[ch]);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const facts = [`${u.count.posted} posted`, `${u.count.failed} failed`, `${u.count.scheduled} scheduled`,
+    u.workflows.total ? `${u.workflows.on} of ${plural(u.workflows.total, 'workflow')} on` : 'no workflows', `${fmtSize(u.bytes)} stored`];
+  const name = esc(u.username);
+  return `<li class="user-row">
+    <div>
+      <div class="name">${name}${u.admin ? ' <span class="mono">· admin</span>' : ''}${you ? ' <span class="mono">· you</span>' : ''}</div>
+      <div class="acct">${u.lastSeenAt ? `Last here ${fmtTime(u.lastSeenAt)}` : 'Not seen yet'} · added ${fmtDate(u.createdAt)}</div>
+      <div class="user-chans">${connected.map((ch) => `<span class="chan">${badge(ch, 'sm')}${esc(u.channels[ch])}</span>`).join('') || '<span class="off">No channels connected</span>'}</div>
+      <div class="acct section-gap-s">Last 30 days: ${facts.join(' · ')}</div>
     </div>
-    ${u.id === status.user.id ? '' : `<button class="small" data-reset="${u.id}" data-name="${esc(u.username)}">Reset password</button>
-    <button class="small" data-remove="${u.id}" data-name="${esc(u.username)}">Remove</button>`}
-  </li>`).join('');
+    <div class="acts">${you ? '' : `${u.admin ? '' : `<button class="small" data-open="${u.id}">Open account</button>`}
+      <button class="small" data-reset="${u.id}" data-name="${name}">Reset password</button>
+      <button class="small" data-remove="${u.id}" data-name="${name}">Remove</button>`}</div>
+    ${u.problems.length ? `<details class="full" data-k="problems-${u.id}"><summary>${plural(u.problemCount, 'problem')} in the last 30 days</summary>
+      ${u.problems.map((p) => `<div class="problem"><p><b>${esc(p.workflow || CHANNELS[p.channel]?.label)}</b>${p.title ? ` · ${esc(p.title)}` : ''} <span class="mono">${fmtTime(p.at)}</span></p>
+        <p>${esc(p.error)}</p>${p.detail ? `<pre>${esc(p.detail)}</pre>` : ''}</div>`).join('')}
+      ${u.problemCount > u.problems.length ? `<p class="mono">Showing the latest ${u.problems.length}. Open the account to see the rest.</p>` : ''}</details>` : ''}
+  </li>`;
+}
+
+let adminTimer;
+async function loadAdmin() {
+  clearTimeout(adminTimer);
+  try {
+    if (!status) await loadStatus();
+    if (!status.user?.admin) return showTab();
+    const d = await api('/api/admin');
+    const s = d.storage;
+    $('adminSummary').textContent = `${d.users.length} ${d.users.length === 1 ? 'person' : 'people'}${s.total ? ` · ${fmtSize(s.free)} of ${fmtSize(s.total)} storage free` : ''}`;
+    draw($('userList'), d.users.map(userRow).join(''));
+    draw($('adminLog'), d.log.map((e) => accessRow(e, e.username)).join('') || '<li class="mono">None yet.</li>');
+  } catch (err) { toast(err.message, true); }
+  adminTimer = setTimeout(() => { if (!$('adminView').hidden) loadAdmin(); }, 15000);
 }
 
 $('userList').addEventListener('click', async (e) => {
-  const { reset, remove, name } = e.target.dataset;
+  const { open, reset, remove, name } = e.target.dataset;
   try {
+    if (open) { await api(`/api/admin/open/${open}`, { method: 'POST' }); freshStart('post'); }
     if (reset) {
       const pw = prompt(`New password for ${name} (8+ characters):`);
       if (!pw) return;
@@ -804,7 +880,7 @@ $('userList').addEventListener('click', async (e) => {
       if (!confirm(`Remove ${name}? Their connections and post history are deleted. Videos already published stay up.`)) return;
       await api(`/api/users/${remove}`, { method: 'DELETE' });
       toast(`${name} removed`);
-      loadUsers();
+      loadAdmin();
     }
   } catch (err) { toast(err.message, true); }
 });
@@ -815,7 +891,7 @@ $('addUserForm').addEventListener('submit', async (e) => {
     const u = await api('/api/users', { method: 'POST', body: JSON.stringify({ username: $('newUser').value, password: $('newPass').value }) });
     $('addUserForm').reset();
     toast(`${u.username} can now sign in ✓`);
-    loadUsers();
+    loadAdmin();
   } catch (err) { toast(err.message, true); }
 });
 
@@ -864,4 +940,4 @@ loadPosts();
 loadWorkflows();
 loadReleases();
 showTab();
-statusReady.then(() => status && receiveSharedVideo()); // only once we know you're signed in
+statusReady.then(() => status && !status.openedBy && receiveSharedVideo()); // only once we know you're signed in

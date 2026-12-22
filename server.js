@@ -16,6 +16,7 @@ const ledger = require('./lib/ledger');
 const workflows = require('./lib/workflows');
 const scanner = require('./lib/scan');
 const storage = require('./lib/storage');
+const admin = require('./lib/admin');
 
 const { wrap } = auth;
 const { channels, createPost, runPost, removeFiles } = engine;
@@ -137,6 +138,7 @@ app.get('/api/status', (req, res) => {
     brandLogos: brandLogos(),
     notice: state.notice || null,
     user: users.publicUser(req.user),
+    openedBy: req.admin ? { username: req.admin.username, changes: req.changes } : null,
     connections: publicConnections(req.user.id),
     ready: Object.fromEntries(Object.keys(channels).map((c) => [c, channelReady(c, req.user.id)])),
   });
@@ -276,7 +278,28 @@ app.post('/api/account/password', (req, res) => {
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 
-app.get('/api/users', adminOnly, (req, res) => res.json(state.users.map(users.publicUser)));
+// Who opened your account, and when.
+app.get('/api/account/access', (req, res) => res.json(admin.logFor(req.user.id)));
+
+// ---------------- Admin panel ----------------
+app.get('/api/admin', adminOnly, (req, res) => res.json({ users: admin.overview(channelReady, channels), log: admin.logFor(), storage: storage.info() }));
+
+app.post('/api/admin/open/:id', adminOnly, (req, res) => {
+  const u = users.byId(req.params.id);
+  if (!u) return res.status(404).json({ error: 'Not found' });
+  if (u.admin) return res.status(400).json({ error: u.id === req.user.id ? 'This is your own account' : "Another admin's account can't be opened" });
+  admin.log(req.user, u, 'opened');
+  auth.open(res, req.user, u, false);
+  res.json({ ok: true });
+});
+app.post('/api/admin/changes', (req, res) => {
+  if (!req.admin) return res.status(403).json({ error: 'Open an account first' });
+  const on = req.body.on === true;
+  if (on && !req.changes) admin.log(req.admin, req.user, 'changes');
+  auth.open(res, req.admin, req.user, on);
+  res.json({ ok: true });
+});
+app.post('/api/admin/return', (req, res) => { auth.close(res); res.json({ ok: true }); });
 
 app.post('/api/users', adminOnly, (req, res) => {
   try { res.json(users.publicUser(users.createUser(req.body.username, req.body.password))); }
@@ -300,6 +323,7 @@ app.delete('/api/users/:id', adminOnly, (req, res) => {
   delete state.connections[u.id];
   state.workflows = (state.workflows || []).filter((w) => w.userId !== u.id);
   ledger.forgetUser(u.id);
+  state.adminLog = (state.adminLog || []).filter((e) => e.userId !== u.id);
   state.users = state.users.filter((x) => x.id !== u.id);
   save();
   res.json({ ok: true });
