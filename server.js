@@ -23,6 +23,7 @@ const twostep = require('./lib/twostep');
 const erase = require('./lib/erase');
 const upkeep = require('./lib/upkeep');
 const guard = require('./lib/guard');
+const { check, read, ID } = require('./lib/check');
 
 const { wrap } = auth;
 const { channels, createPost, runPost, removeFiles } = engine;
@@ -34,10 +35,13 @@ const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\
 const providers = { youtube, meta, tiktok };
 const { UPLOAD_DIR } = storage;
 const upload = multer({
+  // Only a video and a picture are ever accepted. They're stored under a random name and never sent back to a browser.
+  fileFilter: (req, file, cb) => cb((file.fieldname === 'video' ? /^video\/[\w.+-]+$/ : /^image\/(png|jpeg)$/).test(file.mimetype) ? null
+    : Object.assign(new Error(file.fieldname === 'video' ? 'That isn\'t a video file' : 'The thumbnail must be PNG or JPG'), { status: 400, shown: true }), true),
   limits: { fileSize: storage.info().maxUpload, files: 2, fields: 20, fieldSize: 100_000 },
   storage: multer.diskStorage({
     destination: UPLOAD_DIR,
-    filename: (req, file, cb) => cb(null, crypto.randomUUID() + path.extname(file.originalname).toLowerCase()),
+    filename: (req, file, cb) => cb(null, crypto.randomUUID() + (/\.[a-z0-9]{1,5}$/.exec(file.originalname.toLowerCase())?.[0] || '')),
   }),
 });
 
@@ -52,9 +56,10 @@ users.ensureUsers();
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
-app.use(guard.headers(ONLINE));
-app.use(express.json());
-app.use(express.urlencoded({ extended: false }));
+app.use(guard.headers(ONLINE && BASE_URL));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: false, limit: '20kb' }));
+for (const p of ['id', 'videoId']) app.param(p, (req, res, next, v) => (ID.test(v) ? next() : res.status(404).json({ error: 'Not found' })));
 // Also says which version is live and whether data is kept, so a deploy can be checked from outside.
 const { version } = require('./package.json');
 app.get('/health', (req, res) => res.type('text/plain').send(`ok\nversion ${version}\nstorage ${temporary ? 'TEMPORARY: data is lost on every deploy, attach a volume' : 'permanent'}\n`));
@@ -86,6 +91,7 @@ app.get('/auth/:provider', (req, res) => {
   if (!p) return res.status(404).send('Unknown provider');
   if (!p.configured()) return res.redirect('/?error=' + encodeURIComponent(`Add the ${req.params.provider} keys to your .env file first`));
   const s = crypto.randomBytes(16).toString('hex');
+  for (const [k, v] of pending) if (Date.now() - v.at > 15 * 60_000) pending.delete(k);
   pending.set(s, { provider: req.params.provider, at: Date.now(), userId: req.user.id });
   res.redirect(p.authUrl(s, redirectUri(req.params.provider)));
 });
@@ -97,9 +103,10 @@ app.get('/auth/:provider/callback', async (req, res) => {
   pending.delete(req.query.state);
   try {
     if (!p) throw new Error('Unknown provider');
-    if (req.query.error) throw new Error(req.query.error_description || req.query.error);
+    if (req.query.error) throw new Error(String(req.query.error_description || req.query.error).slice(0, 300));
     if (!st || st.provider !== name || Date.now() - st.at > 15 * 60_000) throw new Error('Login session expired — try again');
     if (st.userId !== req.user.id) throw new Error('Signed-in user changed during login. Try again.');
+    if (typeof req.query.code !== 'string' || req.query.code.length > 4000) throw new Error('The platform sent an incomplete answer. Try again.');
     await p.handleCallback(req.query.code, redirectUri(name), req.user.id);
     res.redirect('/?connected=' + name);
   } catch (e) {
@@ -165,7 +172,7 @@ app.get('/api/status', (req, res) => {
 
 app.post('/api/notice/dismiss', adminOnly, (req, res) => { delete state.notice; save(); res.json({ ok: true }); });
 
-app.post('/api/meta/page', (req, res) => {
+app.post('/api/meta/page', check('metaPage'), (req, res) => {
   const m = userConn(req.user.id).meta;
   if (!m || !m.pages.some((p) => p.id === req.body.pageId)) return res.status(400).json({ error: 'Unknown page' });
   m.selectedPageId = req.body.pageId;
@@ -196,6 +203,10 @@ app.post('/api/posts', checkRoom, upload.fields([{ name: 'video', maxCount: 1 },
   const video = req.files?.video?.[0];
   const thumb = req.files?.thumbnail?.[0];
   const cleanup = () => [video, thumb].forEach((f) => f && fs.rm(f.path, { force: true }, () => {}));
+
+  const { value, error } = read('post', req.body);
+  if (error) { cleanup(); return res.status(400).json({ error }); }
+  req.body = value;
 
   let targets;
   try { targets = JSON.parse(req.body.channels || '[]'); } catch { targets = []; }
@@ -265,7 +276,7 @@ app.post('/api/posts/:id/retry', (req, res) => {
 });
 
 // Your answer when Crosspost couldn't tell whether a video went out.
-app.post('/api/posts/:id/resolve', (req, res) => {
+app.post('/api/posts/:id/resolve', check('resolve'), (req, res) => {
   const post = ownPost(req);
   const { channel, posted } = req.body || {};
   if (!post || !post.channels.includes(channel) || typeof posted !== 'boolean') return res.status(404).json({ error: 'Not found' });
@@ -281,7 +292,7 @@ app.post('/api/posts/:id/now', (req, res) => {
 });
 
 // Move a scheduled post: to a time, or to the next open queue time.
-app.patch('/api/posts/:id', (req, res) => {
+app.patch('/api/posts/:id', check('movePost'), (req, res) => {
   const post = ownPost(req);
   if (!post) return res.status(404).json({ error: 'Not found' });
   if (post.status !== 'scheduled') return res.status(400).json({ error: 'This post has already gone out' });
@@ -307,14 +318,15 @@ app.delete('/api/posts/:id', (req, res) => {
 
 // ---------------- Account & users ----------------
 
-app.post('/api/account/password', (req, res) => {
+app.post('/api/account/password', check('changePassword'), wrap(async (req, res) => {
   const who = 'account:' + req.user.id;
   if (!auth.allowTry(who)) return res.status(429).json({ error: 'Too many wrong tries. Wait 15 minutes, then try again.' });
   if (!users.checkPassword(req.body.current, req.user.pass)) return res.status(400).json({ error: 'Current password is wrong' });
   auth.clearTries(who);
-  try { users.setPassword(req.user, req.body.next); auth.renew(req, res); res.json({ ok: true }); } // this device stays signed in
-  catch (e) { res.status(400).json({ error: e.message }); }
-});
+  try { users.setPassword(req.user, req.body.next); } catch (e) { return res.status(400).json({ error: e.message }); }
+  await auth.renew(req); // this device stays signed in
+  res.json({ ok: true });
+}));
 
 app.post('/api/account/agree', (req, res) => { users.agree(req.user); res.json({ ok: true }); });
 
@@ -333,20 +345,23 @@ function confirmed(req, res, { code = false } = {}) {
   return true;
 }
 
-app.post('/api/account/two-step', (req, res) => {
+app.post('/api/account/two-step', check('confirm'), (req, res) => {
   if (twostep.isOn(req.user.id)) return res.status(400).json({ error: 'Two-step sign-in is already on' });
   if (confirmed(req, res)) res.json(twostep.begin(req.user));
 });
-app.post('/api/account/two-step/confirm', (req, res) => {
+app.post('/api/account/two-step/confirm', check('code'), wrap(async (req, res) => {
   const who = 'account:' + req.user.id;
   if (!auth.allowTry(who)) return res.status(429).json({ error: 'Too many wrong tries. Wait 15 minutes, then try again.' });
-  try { const recovery = twostep.confirm(req.user, req.body.code); auth.clearTries(who); auth.renew(req, res); res.json({ recovery }); }
-  catch (e) { res.status(400).json({ error: e.message }); }
-});
-app.post('/api/account/two-step/off', (req, res) => {
+  let recovery;
+  try { recovery = twostep.confirm(req.user, req.body.code); } catch (e) { return res.status(400).json({ error: e.message }); }
+  auth.clearTries(who);
+  await auth.renew(req);
+  res.json({ recovery });
+}));
+app.post('/api/account/two-step/off', check('confirm'), (req, res) => {
   if (confirmed(req, res, { code: true })) { twostep.off(req.user.id); res.json({ ok: true }); }
 });
-app.post('/api/account/sign-out-others', (req, res) => { users.signOutEverywhere(req.user); auth.renew(req, res); res.json({ ok: true }); });
+app.post('/api/account/sign-out-others', wrap(async (req, res) => { users.signOutEverywhere(req.user); await auth.renew(req); res.json({ ok: true }); }));
 
 // A copy of everything kept about you, without passwords, channel logins or two-step secrets.
 app.get('/api/account/export', (req, res) => {
@@ -363,7 +378,7 @@ app.get('/api/account/export', (req, res) => {
   });
 });
 
-app.delete('/api/account', wrap(async (req, res) => {
+app.delete('/api/account', check('confirm'), wrap(async (req, res) => {
   if (req.user.admin) return res.status(400).json({ error: "The admin account can't be deleted here, because nobody could manage Crosspost any more" });
   if (isPosting(req.user.id)) return res.status(400).json({ error: 'You have a post uploading right now. Try again shortly.' });
   if (!confirmed(req, res, { code: true })) return;
@@ -376,31 +391,31 @@ app.get('/api/account/access', (req, res) => res.json(admin.logFor(req.user.id))
 
 // ---------------- Admin panel ----------------
 app.get('/api/admin', adminOnly, (req, res) => res.json({ users: admin.overview(channelReady, channels), log: admin.logFor(), storage: storage.info(), signUps: { on: users.signUpsOn(), full: users.signUpsOn() && !users.signUpsOpen(), max: users.MAX_USERS } }));
-app.post('/api/admin/sign-ups', adminOnly, (req, res) => { users.setSignUps(req.body.on === true); res.json({ ok: true }); });
+app.post('/api/admin/sign-ups', adminOnly, check('onOff'), (req, res) => { users.setSignUps(req.body.on === true); res.json({ ok: true }); });
 
 app.post('/api/admin/open/:id', adminOnly, (req, res) => {
   const u = users.byId(req.params.id);
   if (!u) return res.status(404).json({ error: 'Not found' });
   if (u.admin) return res.status(400).json({ error: u.id === req.user.id ? 'This is your own account' : "Another admin's account can't be opened" });
   admin.log(req.user, u, 'opened');
-  auth.open(res, req.user, u, false);
+  req.session.open = admin.opening(u, false);
   res.json({ ok: true });
 });
-app.post('/api/admin/changes', (req, res) => {
+app.post('/api/admin/changes', check('onOff'), (req, res) => {
   if (!req.admin) return res.status(403).json({ error: 'Open an account first' });
   const on = req.body.on === true;
   if (on && !req.changes) admin.log(req.admin, req.user, 'changes');
-  auth.open(res, req.admin, req.user, on);
+  req.session.open = admin.opening(req.user, on);
   res.json({ ok: true });
 });
-app.post('/api/admin/return', (req, res) => { auth.close(res); res.json({ ok: true }); });
+app.post('/api/admin/return', (req, res) => { delete req.session.open; res.json({ ok: true }); });
 
-app.post('/api/users', adminOnly, (req, res) => {
+app.post('/api/users', adminOnly, check('addUser'), (req, res) => {
   try { res.json(users.publicUser(users.createUser(req.body.username, req.body.password))); }
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 
-app.post('/api/users/:id/password', adminOnly, (req, res) => {
+app.post('/api/users/:id/password', adminOnly, check('newPassword'), (req, res) => {
   const u = users.byId(req.params.id);
   if (!u) return res.status(404).json({ error: 'Not found' });
   try { users.setPassword(u, req.body.password); res.json({ ok: true }); }
@@ -432,7 +447,7 @@ app.get('/api/videos', (req, res) => res.json({
   videos: ledger.videosFor(req.user.id), scan: scanner.statusFor(req.user.id), review: ledger.reviews(req.user.id),
 }));
 
-app.post('/api/videos/match', (req, res) => {
+app.post('/api/videos/match', check('match'), (req, res) => {
   const { id, same } = req.body || {};
   if (typeof id !== 'string' || typeof same !== 'boolean') return res.status(400).json({ error: 'Answer same or different' });
   try { ledger.decide(req.user.id, id, same); res.json({ ok: true }); }
@@ -445,7 +460,7 @@ app.post('/api/videos/scan', (req, res) => {
 });
 
 const PLATFORM_IDS = ['youtube', 'facebook', 'instagram', 'tiktok'];
-app.post('/api/videos/mark', (req, res) => {
+app.post('/api/videos/mark', check('mark'), (req, res) => {
   const { key, channel, at, url } = req.body || {};
   if (!PLATFORM_IDS.includes(channel)) return res.status(400).json({ error: 'Unknown platform' });
   if (url && !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'The link must start with http:// or https://' });
@@ -453,7 +468,7 @@ app.post('/api/videos/mark', (req, res) => {
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 
-app.post('/api/videos/unmark', (req, res) => {
+app.post('/api/videos/unmark', check('unmark'), (req, res) => {
   const { key, channel } = req.body || {};
   if (!PLATFORM_IDS.includes(channel)) return res.status(400).json({ error: 'Unknown platform' });
   ledger.unmark(req.user.id, key, channel);
@@ -461,7 +476,7 @@ app.post('/api/videos/unmark', (req, res) => {
 });
 
 // ---------------- Calendar & queue ----------------
-app.get('/api/calendar', (req, res) => {
+app.get('/api/calendar', check('calendar', 'query'), (req, res) => {
   const from = Date.parse(req.query.from), to = Date.parse(req.query.to);
   if (!(to > from) || to - from > 45 * 24 * 60 * 60_000) return res.status(400).json({ error: 'Pick a shorter period' });
   const id = req.user.id, now = Date.now();
@@ -479,7 +494,7 @@ app.get('/api/calendar', (req, res) => {
   res.json({ entries: [...posts, ...plan].sort((a, b) => a.at.localeCompare(b.at)), open: open.filter((s) => inside(s) && !filled.has(s)), queue: { tz, times } });
 });
 
-app.put('/api/queue', (req, res) => {
+app.put('/api/queue', check('queueTimes'), (req, res) => {
   try { queue.setTimes(req.user.id, req.body || {}); res.json({ ok: true }); }
   catch (e) { res.status(400).json({ error: e.message }); }
 });
@@ -498,13 +513,13 @@ app.get('/api/workflows', (req, res) => {
   res.json((state.workflows || []).filter((w) => w.userId === req.user.id).map(workflows.summary));
 });
 
-app.post('/api/workflows', (req, res) => {
+app.post('/api/workflows', check('newWorkflow'), (req, res) => {
   if (!userConn(req.user.id).tiktok) return res.status(400).json({ error: 'Connect TikTok first. Workflows read your TikTok videos.' });
   try { res.json(workflows.summary(workflows.create(req.user.id, req.body))); }
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 
-app.patch('/api/workflows/:id', (req, res) => {
+app.patch('/api/workflows/:id', check('changeWorkflow'), (req, res) => {
   const wf = ownWorkflow(req);
   if (!wf) return res.status(404).json({ error: 'Not found' });
   if (typeof req.body.enabled === 'boolean') wf.enabled = req.body.enabled;
@@ -562,6 +577,7 @@ app.use((err, req, res, next) => {
   } else if (status >= 500) {
     message = 'Something went wrong in Crosspost. Try again.';
   }
+  if (err.shown) message = err.message;
   if (status >= 500) console.error(`[${req.method} ${req.path}]`, err);
   if (res.headersSent) return next(err);
   res.status(status).json({ error: message });
@@ -594,3 +610,5 @@ const HOST = auth.enabled() ? '0.0.0.0' : '127.0.0.1';
 app.listen(PORT, HOST, () => {
   console.log(`\n  Crosspost is running → ${BASE_URL}${auth.enabled() ? ' (password protected)' : ''}\n`);
 });
+
+module.exports = { app };

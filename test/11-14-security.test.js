@@ -42,10 +42,12 @@ test('the cookie key is random, private, and survives a restart', () => {
   const key = fs.readFileSync(file, 'utf8');
   assert.equal(key.length, 64);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  const [id, exp, session, sig] = decodeURIComponent(me.split('=')[1]).split('.');
-  const signed = (k) => crypto.createHmac('sha256', k).update(`${id}.${exp}.${session}`).digest('base64url');
-  assert.equal(sig, signed(key));
-  assert.notEqual(sig, signed(crypto.createHash('sha256').update('crosspost:correct horse').digest('hex')));
+  const [, sid, sig] = decodeURIComponent(me.split('=')[1]).match(/^s:([^.]+)\.(.+)$/);
+  assert.equal(sig, crypto.createHmac('sha256', key).update(sid).digest('base64').replace(/=+$/, ''));
+  // The saved sessions can't be turned back into a cookie.
+  const saved = fs.readFileSync(path.join(t.dir, 'sessions.json'), 'utf8');
+  assert.ok(!saved.includes(sid));
+  assert.equal(fs.statSync(path.join(t.dir, 'sessions.json')).mode & 0o777, 0o600);
 });
 
 test('changing the password signs out other devices, but not this one', async () => {
@@ -58,20 +60,21 @@ test('changing the password signs out other devices, but not this one', async ()
 });
 
 test('"Remember me" lasts 30 days; without it the cookie ends with the browser, or after a day', async () => {
-  const days = (r) => (Number(decodeURIComponent(r.headers.get('set-cookie')).split('.')[1]) - Date.now()) / t.day;
+  const days = () => { const s = Object.values(JSON.parse(fs.readFileSync(path.join(t.dir, 'sessions.json')))).at(-1); return (s.until - Date.now()) / t.day; };
   const sign = (extra) => post('/login', { username: 'cameron', password: 'new password 1', ...extra }, { 'x-real-ip': '7.7.7.7' });
-  const on = await sign({ remember: '1' }), off = await sign({});
-  assert.match(on.headers.get('set-cookie'), /Max-Age=2592000/);
-  assert.ok(days(on) > 29.9);
-  assert.doesNotMatch(off.headers.getSetCookie()[0], /Max-Age/);
-  assert.ok(days(off) <= 1);
+  const lasts = (r) => (Date.parse(/Expires=([^;]+)/.exec(r.headers.get('set-cookie'))?.[1]) - Date.now()) / t.day;
+  const on = await sign({ remember: '1' });
+  assert.ok(lasts(on) > 29.9 && days() > 29.9);
+  const off = await sign({});
+  assert.doesNotMatch(off.headers.getSetCookie()[0], /Max-Age|Expires/);
+  assert.ok(days() <= 1);
   // Changing the password keeps the choice made on that device.
   let current = 'new password 1';
   for (const want of [true, false]) {
     const cookie = (await sign({ password: current, ...(want && { remember: '1' }) })).headers.get('set-cookie').split(';')[0];
     const next = current + 'x';
     const changed = await post('/api/account/password', { current, next }, { cookie });
-    assert.equal(/Max-Age/.test(changed.headers.get('set-cookie')), want);
+    assert.equal(/Expires/.test(changed.headers.get('set-cookie')), want);
     current = next; me = changed.headers.get('set-cookie').split(';')[0];
   }
 });
@@ -89,13 +92,15 @@ test('malformed requests get an error, and the app keeps running', async () => {
   const up = (fields) => t.realFetch(t.BASE + '/api/posts', { method: 'POST', headers: { cookie: me }, body: form(fields) }).then((r) => r.status);
   assert.equal(await up([['channels', '{"a":1}']]), 400);
   assert.equal(await up([['channels', '["constructor"]']]), 400);
-  assert.equal(await up([['channels', '["youtube"]'], ['title', 'a'], ['title', 'b'], ['youtubePrivacy', 'nonsense']]), 200); // the same field twice
+  assert.equal(await up([['channels', '["youtube"]'], ['title', 'a'], ['title', 'b'], ['youtubePrivacy', 'public']]), 400); // the same field twice
+  assert.equal(await up([['channels', '["youtube"]'], ['title', 'a'], ['youtubePrivacy', 'nonsense']]), 400);
+  assert.equal(await up([['channels', '["youtube"]'], ['title', 'a'], ['youtubePrivacy', 'public']]), 200);
   assert.equal((await post('/api/posts', 'x', { cookie: me, 'content-type': 'multipart/form-data; boundary=zz' })).status >= 400, true);
   const bad = await post('/api/videos/mark', '{not json', { cookie: me });
   assert.equal(bad.status, 400);
   assert.ok((await bad.json()).error);
   assert.equal((await t.realFetch(t.BASE + '/auth/constructor', { headers: { cookie: me } })).status, 404);
-  assert.equal((await t.realFetch(t.BASE + '/api/status', { headers: { cookie: 'cp_session=%E0%A4%A' } })).status, 401);
+  assert.equal((await t.realFetch(t.BASE + '/api/status', { headers: { cookie: 'crosspost=%E0%A4%A; cp_session=%E0%A4%A' } })).status, 401);
   assert.ok((await t.realFetch(t.BASE + '/%E0%A4%A', { headers: { cookie: me } })).status < 500);
   await t.wait(300);
   assert.equal(await status(me), 200);

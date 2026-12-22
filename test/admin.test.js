@@ -35,7 +35,8 @@ before(async () => {
   sam = await login('sam', 'blue canoe trip');
   for (const c of [me, sam]) assert.equal((await call(c, 'POST', '/api/account/agree')).status, 200);
 });
-const open = async () => (await call(me, 'POST', `/api/admin/open/${SAM}`)).cookies;
+// Opening belongs to one sign-in on the server, so each test signs in again.
+const open = async () => (await call(await login('cameron', 'correct horse'), 'POST', `/api/admin/open/${SAM}`)).cookies;
 
 test('the panel shows each person, and never a password or token', async () => {
   const { status, body } = await call(me, 'GET', '/api/admin');
@@ -51,12 +52,10 @@ test('the panel shows each person, and never a password or token', async () => {
 
 test('only an admin can use it', async () => {
   for (const [m, u] of [['GET', '/api/admin'], ['POST', `/api/admin/open/${t.USER}`], ['POST', '/api/admin/open/' + SAM], ['POST', '/api/admin/changes']]) assert.equal((await call(sam, m, u, m === 'POST' ? { on: true } : undefined)).status, 403, u);
-  // An admin's "open" cookie is worthless on someone else's login.
-  const { cp_open } = await open();
-  assert.equal((await who({ ...sam, cp_open })).openedBy, null);
-  assert.equal((await call({ cp_open }, 'GET', '/api/status')).status, 401);
-  assert.equal((await call({ cp_session: cp_open }, 'GET', '/api/status')).status, 401);
-  assert.equal((await who({ ...me, cp_open: cp_open.replace('view', 'changes') })).openedBy, null); // edited by hand
+  // Nothing about it is in the cookie, so there is nothing to forge: a changed cookie is no cookie.
+  const c = await open();
+  assert.equal((await who(me)).openedBy, null); // the admin's other devices aren't affected
+  assert.equal((await call({ crosspost: c.crosspost.slice(0, -3) + 'abc' }, 'GET', '/api/status')).status, 401);
 });
 
 test('admins, yourself and unknown people cannot be opened', async () => {
@@ -122,5 +121,6 @@ test('it ends after an hour, on sign-out, and when the admin password changes', 
   assert.deepEqual((await call(c, 'POST', '/logout')).cookies, {});
   const changed = await call(me, 'POST', '/api/account/password', { current: 'correct horse', next: 'new password 1' });
   assert.equal(changed.status, 200);
-  assert.equal((await who({ ...changed.cookies, cp_open: c.cp_open })).openedBy, null);
+  assert.equal((await who(changed.cookies)).openedBy, null);
+  assert.equal((await call(c, 'GET', '/api/status')).status, 401);
 });

@@ -1,5 +1,16 @@
 [
   {
+    "version": "2.8",
+    "date": "2026-12-21",
+    "title": "Stronger sign-in and stricter checks",
+    "notes": [
+      "Sign-ins are now kept on the server, so signing out ends that sign-in for good. You stay signed in through this update.",
+      "Passwords are stored with Argon2id, the current recommendation. Yours is upgraded the next time you type it to sign in.",
+      "Everything sent to Crosspost is checked for type, length and format before it's used.",
+      "Uploads must be a real video type, and thumbnails must be PNG or JPG."
+    ]
+  },
+  {
     "version": "2.7",
     "date": "2026-12-21",
     "title": "A homepage, open sign-up and safer accounts",

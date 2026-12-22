@@ -138,19 +138,19 @@ test('two-step sign-in: the known test values, then the whole way through', asyn
   const step = await login('ann', PASS);
   assert.equal(step.location, '/login.html?step=code');
   assert.equal((await call(step.cookies, 'GET', '/api/status')).status, 401); // the password alone gets you nowhere
-  assert.equal((await call({ cp_session: step.cookies.cp_step }, 'GET', '/api/status')).status, 401);
   assert.match((await call(step.cookies, 'POST', '/login/code', { code: '123' })).location, /error=code/);
   assert.match((await call(step.cookies, 'POST', '/login/code', { code: code(-1) })).location, /error=code/); // a used code
   const good = code();
   const inside = await call(step.cookies, 'POST', '/login/code', { code: good });
   assert.equal(inside.location, '/');
   assert.equal((await call(inside.cookies, 'GET', '/api/status')).status, 200);
-  assert.equal(inside.cookies.cp_step, undefined);
-  assert.match((await call(step.cookies, 'POST', '/login/code', { code: good })).location, /error=code/);
+  assert.match((await call(step.cookies, 'POST', '/login/code', { code: good })).location, /error=late/); // that half-finished sign-in is over
+  const again = async (c) => (await call((await login('ann', PASS)).cookies, 'POST', '/login/code', { code: c })).location;
+  assert.match(await again(good), /error=code/);
 
   const spare = on.body.recovery[0];
-  assert.equal((await call(step.cookies, 'POST', '/login/code', { code: spare.toUpperCase() })).location, '/');
-  assert.match((await call(step.cookies, 'POST', '/login/code', { code: spare })).location, /error=code/); // once only
+  assert.equal(await again(spare.toUpperCase()), '/');
+  assert.match(await again(spare), /error=code/); // once only
   assert.equal((await call(inside.cookies, 'GET', '/api/account')).body.recoveryLeft, 7);
 
   for (let i = 0; i < 12; i++) twostep.check(id, 'x');
