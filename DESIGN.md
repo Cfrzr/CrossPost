@@ -49,7 +49,7 @@ Research notes behind these choices (Dec 20 2026):
 
 Every text colour is ≥ 4.5:1 on both backgrounds (checked: ink 12.4 / 12.8, soft 5.6 / 6.6, accent 5.0 / 6.2).
 
-**Theme switching:** follows the device setting by default. The sun/moon button in the header overrides it, and the choice is saved (`localStorage crosspost.theme`). An inline script in `<head>` applies it before paint, so there's no flash.
+**Theme switching:** follows the device setting by default. The sun/moon button in the header overrides it, and the choice is saved (`localStorage crosspost.theme`). `/theme.js`, loaded in `<head>`, applies it before paint (inline scripts are blocked by the security policy), so there's no flash.
 
 **Rules:** terracotta is used sparingly; if two things on screen are terracotta, one of them is wrong. Platform brand colours appear only inside badges. No gradients, no purple/indigo, no pure black or white surfaces.
 

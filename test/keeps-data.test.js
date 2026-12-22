@@ -43,7 +43,7 @@ test('with a volume, you stay signed in and other people keep their accounts aft
   const me = await deploy(env, async (call) => {
     assert.match((await call('GET', '/health')).text, /storage permanent/);
     const { cookie } = await call('POST', '/login', { username: 'cameron', password: 'correct horse', remember: '1' });
-    assert.equal((await call('POST', '/api/users', { username: 'sam', password: 'sams password' }, cookie)).status, 200);
+    assert.equal((await call('POST', '/api/users', { username: 'sam', password: 'blue canoe trip' }, cookie)).status, 200);
     return cookie;
   });
   await deploy(env, async (call) => {
@@ -51,7 +51,7 @@ test('with a volume, you stay signed in and other people keep their accounts aft
     assert.equal(status.status, 200);
     assert.equal(JSON.parse(status.text).temporaryStorage, false);
     assert.deepEqual(JSON.parse((await call('GET', '/api/admin', null, me)).text).users.map((u) => u.username), ['cameron', 'sam']);
-    assert.equal((await call('POST', '/login', { username: 'sam', password: 'sams password' })).location, '/');
+    assert.equal((await call('POST', '/login', { username: 'sam', password: 'blue canoe trip' })).location, '/');
   });
 });
 
@@ -59,8 +59,8 @@ test('without a volume, only the admin is warned', async () => {
   await deploy({ ...rail, DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'crosspost-tmp-')) }, async (call) => {
     assert.match((await call('GET', '/health')).text, /TEMPORARY/);
     const { cookie } = await call('POST', '/login', { username: 'cameron', password: 'correct horse' });
-    await call('POST', '/api/users', { username: 'sam', password: 'sams password' }, cookie);
-    const sam = (await call('POST', '/login', { username: 'sam', password: 'sams password' })).cookie;
+    await call('POST', '/api/users', { username: 'sam', password: 'blue canoe trip' }, cookie);
+    const sam = (await call('POST', '/login', { username: 'sam', password: 'blue canoe trip' })).cookie;
     const warned = async (c) => JSON.parse((await call('GET', '/api/status', null, c)).text).temporaryStorage;
     assert.deepEqual([await warned(cookie), await warned(sam)], [true, false]);
   });

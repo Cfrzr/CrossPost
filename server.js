@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 
-const { state, save, userConn, restored, temporary } = require('./lib/db');
+const { state, save, userConn, restored, temporary, sealBackups } = require('./lib/db');
 const users = require('./lib/users');
 const youtube = require('./lib/youtube');
 const meta = require('./lib/meta');
@@ -19,6 +19,10 @@ const storage = require('./lib/storage');
 const admin = require('./lib/admin');
 const queue = require('./lib/queue');
 const stats = require('./lib/stats');
+const twostep = require('./lib/twostep');
+const erase = require('./lib/erase');
+const upkeep = require('./lib/upkeep');
+const guard = require('./lib/guard');
 
 const { wrap } = auth;
 const { channels, createPost, runPost, removeFiles } = engine;
@@ -47,6 +51,8 @@ users.ensureUsers();
 
 const app = express();
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(guard.headers(ONLINE));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 // Also says which version is live and whether data is kept, so a deploy can be checked from outside.
@@ -55,10 +61,16 @@ app.get('/health', (req, res) => res.type('text/plain').send(`ok\nversion ${vers
 // Public pages (no login): privacy policy, terms, and TikTok's site-ownership file.
 // Share target fallback: if the service worker isn't active yet, just open the app.
 app.post('/share', (req, res) => res.redirect(303, '/'));
+app.use(guard.sameSite(BASE_URL));
+app.get('/about', (req, res) => res.sendFile(path.join(__dirname, 'public', 'home.html')));
 app.get('/privacy', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy.html')));
 app.get('/terms', (req, res) => res.sendFile(path.join(__dirname, 'public', 'terms.html')));
 if (process.env.TIKTOK_VERIFY_FILE && process.env.TIKTOK_VERIFY_TEXT) {
   app.get('/' + process.env.TIKTOK_VERIFY_FILE, (req, res) => res.type('text/plain').send(process.env.TIKTOK_VERIFY_TEXT));
+}
+// Google Search Console's "HTML file" check: set GOOGLE_VERIFY_FILE to the file's name.
+if (/^google[\w-]+\.html$/.test(process.env.GOOGLE_VERIFY_FILE || '')) {
+  app.get('/' + process.env.GOOGLE_VERIFY_FILE, (req, res) => res.type('text/html').send('google-site-verification: ' + process.env.GOOGLE_VERIFY_FILE));
 }
 
 auth.install(app, { secureCookies: ONLINE }); // must come before static files and routes
@@ -143,6 +155,7 @@ app.get('/api/status', (req, res) => {
     brandLogos: brandLogos(),
     notice: state.notice || null,
     user: users.publicUser(req.user),
+    mustAgree: auth.enabled() && !req.admin && !users.agreed(req.user),
     openedBy: req.admin ? { username: req.admin.username, changes: req.changes } : null,
     connections: publicConnections(req.user.id),
     nextSlot: queue.next(req.user.id),
@@ -160,12 +173,11 @@ app.post('/api/meta/page', (req, res) => {
   res.json({ ok: true });
 });
 
-app.delete('/api/connections/:provider', (req, res) => {
+app.delete('/api/connections/:provider', wrap(async (req, res) => {
   if (!providerFor(req.params.provider)) return res.status(404).json({ error: 'Unknown provider' });
-  delete userConn(req.user.id)[req.params.provider];
-  save();
-  res.json({ ok: true });
-});
+  const revoked = await erase.disconnect(req.user.id, req.params.provider);
+  res.json({ ok: true, revoked });
+}));
 
 const ownPost = (req) => state.posts.find((p) => p.id === req.params.id && p.userId === req.user.id);
 
@@ -223,6 +235,7 @@ app.post('/api/posts', checkRoom, upload.fields([{ name: 'video', maxCount: 1 },
     description: text(req.body.description),
     options: {
       youtubePrivacy: oneOf(req.body.youtubePrivacy, ['public', 'unlisted', 'private']),
+      madeForKids: req.body.madeForKids === '1',
       tiktokPrivacy: oneOf(req.body.tiktokPrivacy, ['PUBLIC_TO_EVERYONE', 'FOLLOWER_OF_CREATOR', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY']),
     },
     video: videoInfo,
@@ -303,6 +316,61 @@ app.post('/api/account/password', (req, res) => {
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 
+app.post('/api/account/agree', (req, res) => { users.agree(req.user); res.json({ ok: true }); });
+
+app.get('/api/account', (req, res) => res.json({
+  twoStep: twostep.isOn(req.user.id), recoveryLeft: twostep.recoveryLeft(req.user.id),
+  signIns: state.signIns?.[req.user.id] || [], agreed: req.user.accepted || null,
+}));
+
+// Anything that changes how you sign in, or can't be undone, asks for your password again (and your code, if you use one).
+function confirmed(req, res, { code = false } = {}) {
+  const who = 'account:' + req.user.id;
+  if (!auth.allowTry(who)) return void res.status(429).json({ error: 'Too many wrong tries. Wait 15 minutes, then try again.' });
+  if (!users.checkPassword(req.body.password, req.user.pass)) return void res.status(400).json({ error: 'Your password is wrong' });
+  if (code && twostep.isOn(req.user.id) && !twostep.check(req.user.id, req.body.code)) return void res.status(400).json({ error: "That two-step code isn't right" });
+  auth.clearTries(who);
+  return true;
+}
+
+app.post('/api/account/two-step', (req, res) => {
+  if (twostep.isOn(req.user.id)) return res.status(400).json({ error: 'Two-step sign-in is already on' });
+  if (confirmed(req, res)) res.json(twostep.begin(req.user));
+});
+app.post('/api/account/two-step/confirm', (req, res) => {
+  const who = 'account:' + req.user.id;
+  if (!auth.allowTry(who)) return res.status(429).json({ error: 'Too many wrong tries. Wait 15 minutes, then try again.' });
+  try { const recovery = twostep.confirm(req.user, req.body.code); auth.clearTries(who); auth.renew(req, res); res.json({ recovery }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/account/two-step/off', (req, res) => {
+  if (confirmed(req, res, { code: true })) { twostep.off(req.user.id); res.json({ ok: true }); }
+});
+app.post('/api/account/sign-out-others', (req, res) => { users.signOutEverywhere(req.user); auth.renew(req, res); res.json({ ok: true }); });
+
+// A copy of everything kept about you, without passwords, channel logins or two-step secrets.
+app.get('/api/account/export', (req, res) => {
+  const id = req.user.id;
+  const mine = (name) => state[name]?.[id] ?? null;
+  res.set('Content-Disposition', 'attachment; filename="crosspost-data.json"').json({
+    exportedAt: new Date().toISOString(),
+    account: { ...users.publicUser(req.user), lastSeenAt: req.user.lastSeenAt || null, agreed: req.user.accepted || null, signIns: mine('signIns') },
+    channels: publicConnections(id),
+    posts: state.posts.filter((p) => p.userId === id).map(({ video, thumbnail, userId, ...p }) => ({ ...p, videoName: video?.name })),
+    workflows: (state.workflows || []).filter((w) => w.userId === id).map(({ userId, ...w }) => w),
+    history: mine('history'), queue: mine('queue'), possibleMatches: mine('review'), performance: stats.all(id),
+    openedByAdmin: admin.logFor(id),
+  });
+});
+
+app.delete('/api/account', wrap(async (req, res) => {
+  if (req.user.admin) return res.status(400).json({ error: "The admin account can't be deleted here, because nobody could manage Crosspost any more" });
+  if (isPosting(req.user.id)) return res.status(400).json({ error: 'You have a post uploading right now. Try again shortly.' });
+  if (!confirmed(req, res, { code: true })) return;
+  const revoked = await erase.account(req.user.id, removeFiles);
+  res.json({ ok: true, notRevoked: Object.keys(revoked).filter((p) => !revoked[p]) });
+}));
+
 // Who opened your account, and when.
 app.get('/api/account/access', (req, res) => res.json(admin.logFor(req.user.id)));
 
@@ -338,23 +406,25 @@ app.post('/api/users/:id/password', adminOnly, (req, res) => {
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 
-app.delete('/api/users/:id', adminOnly, (req, res) => {
+// For someone who lost their phone and their recovery codes.
+app.post('/api/users/:id/two-step-off', adminOnly, (req, res) => {
+  const u = users.byId(req.params.id);
+  if (!u) return res.status(404).json({ error: 'Not found' });
+  if (u.admin) return res.status(400).json({ error: "An admin's two-step sign-in can only be turned off by them" });
+  twostep.off(u.id);
+  admin.log(req.user, u, 'two-step-off');
+  res.json({ ok: true });
+});
+
+const isPosting = (userId) => state.posts.some((p) => p.userId === userId && engine.isRunning(p.id));
+app.delete('/api/users/:id', adminOnly, wrap(async (req, res) => {
   const u = users.byId(req.params.id);
   if (!u) return res.status(404).json({ error: 'Not found' });
   if (u.id === req.user.id) return res.status(400).json({ error: "You can't remove your own account" });
-  if (state.posts.some((p) => p.userId === u.id && engine.isRunning(p.id))) return res.status(400).json({ error: 'They have a post uploading right now. Try again shortly.' });
-  for (const p of state.posts.filter((p) => p.userId === u.id)) removeFiles(p);
-  state.posts = state.posts.filter((p) => p.userId !== u.id);
-  delete state.connections[u.id];
-  state.workflows = (state.workflows || []).filter((w) => w.userId !== u.id);
-  ledger.forgetUser(u.id);
-  queue.forgetUser(u.id);
-  stats.forgetUser(u.id);
-  state.adminLog = (state.adminLog || []).filter((e) => e.userId !== u.id);
-  state.users = state.users.filter((x) => x.id !== u.id);
-  save();
+  if (isPosting(u.id)) return res.status(400).json({ error: 'They have a post uploading right now. Try again shortly.' });
+  await erase.account(u.id, removeFiles);
   res.json({ ok: true });
-});
+}));
 
 // ---------------- Videos (where each video has been posted) ----------------
 app.get('/api/videos', (req, res) => res.json({
@@ -498,6 +568,11 @@ app.use((err, req, res, next) => {
 process.on('unhandledRejection', (err) => console.error('[unhandled]', err));
 
 // ---------------- Startup ----------------
+sealBackups();
+if (process.env.TWO_STEP_RESET) { // the way back in for an admin who lost their phone and their recovery codes
+  const u = users.byName(process.env.TWO_STEP_RESET);
+  if (u && twostep.isOn(u.id)) twostep.off(u.id);
+}
 if (restored) {
   state.notice = `Your data file was damaged, so Crosspost restored the backup from ${restored.from}. Anything after that may be missing. Workflows are paused: run “Scan my channels” before you resume them.`;
 }
@@ -509,6 +584,7 @@ workflows.init({ createPost, runPost, channelReady, uploadDir: UPLOAD_DIR, resto
 engine.start();
 storage.start(engine.isRunning);
 stats.start();
+upkeep.start();
 
 if (temporary) console.error('\n  WARNING: no volume is attached, so accounts, logins and posts are lost on every deploy.\n  Railway: right-click the service → Attach volume → mount path /data\n');
 

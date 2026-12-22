@@ -19,6 +19,7 @@ before(async () => {
   t.seed({ users: [{ id: t.USER, username: 'cameron', admin: true, pass: null }] });
   await t.start();
   me = (await login('correct horse')).cookie;
+  await post('/api/account/agree', {}, { cookie: me });
 });
 
 test('60 guesses at once: only 10 are checked, and then even the right password waits', async () => {
@@ -76,10 +77,10 @@ test('"Remember me" lasts 30 days; without it the cookie ends with the browser, 
 });
 
 test('an admin reset signs that person out', async () => {
-  const sam = await (await post('/api/users', { username: 'sam', password: 'sams password' }, { cookie: me })).json();
-  const hers = (await login('sams password', '5.5.5.5', 'sam')).cookie;
+  const sam = await (await post('/api/users', { username: 'sam', password: 'blue canoe trip' }, { cookie: me })).json();
+  const hers = (await login('blue canoe trip', '5.5.5.5', 'sam')).cookie;
   assert.equal(await status(hers), 200);
-  await post(`/api/users/${sam.id}/password`, { password: 'another one' }, { cookie: me });
+  await post(`/api/users/${sam.id}/password`, { password: 'another one 1' }, { cookie: me });
   assert.equal(await status(hers), 401);
 });
 

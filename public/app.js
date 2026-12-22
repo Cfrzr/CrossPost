@@ -104,6 +104,8 @@ async function loadStatus() {
   $('whoami').textContent = status.user ? status.user.username : '';
   $('adminBtn').hidden = !status.user?.admin;
   renderOpenBar();
+  document.body.classList.toggle('must-agree', !!status.mustAgree);
+  $('agreeView').hidden = !status.mustAgree;
   $('tempNotice').hidden = !status.temporaryStorage;
   $('notice').hidden = !status.notice;
   $('noticeText').textContent = (status.notice || '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/, (t) => fmtTime(t));
@@ -157,9 +159,15 @@ function renderConnections() {
 
 $('connections').addEventListener('click', async (e) => {
   const prov = e.target.dataset.disconnect;
-  if (!prov || !confirm('Disconnect this account?')) return;
-  await api('/api/connections/' + prov, { method: 'DELETE' });
-  loadStatus();
+  const name = { youtube: 'YouTube', tiktok: 'TikTok', meta: 'Facebook and Instagram' }[prov];
+  if (!prov || !confirm(`Disconnect ${name}? Crosspost's access is cancelled and what it read from there is deleted. Workflows that use it are paused. Published videos stay up.`)) return;
+  e.target.disabled = true;
+  try {
+    const { revoked } = await api('/api/connections/' + prov, { method: 'DELETE' });
+    if (revoked) toast(`${name} disconnected ✓`);
+    else toast(`Disconnected here, but ${name} didn't confirm. Remove Crosspost in your ${{ youtube: 'Google', tiktok: 'TikTok', meta: 'Facebook' }[prov]} account's app settings too.`, true);
+  } catch (err) { toast(err.message, true); }
+  loadStatus(); loadWorkflows();
 });
 
 $('pageSelect').addEventListener('change', async (e) => {
@@ -168,6 +176,7 @@ $('pageSelect').addEventListener('change', async (e) => {
 });
 
 function renderTargets() {
+  $('ytRights').hidden = !(status.ready.youtube && selected.has('youtube'));
   $('targets').innerHTML = Object.keys(CHANNELS).map((ch) => {
     const ok = status.ready[ch];
     const on = ok && selected.has(ch);
@@ -297,6 +306,7 @@ $('composer').addEventListener('submit', (e) => {
   fd.append('description', $('description').value);
   fd.append('channels', JSON.stringify(targets));
   fd.append('youtubePrivacy', $('youtubePrivacy').value);
+  fd.append('madeForKids', $('madeForKids').value);
   fd.append('tiktokPrivacy', $('tiktokPrivacy').value);
   const scheduling = $('scheduleToggle').checked && !queueing;
   if (queueing) fd.append('queue', '1');
@@ -520,6 +530,7 @@ $('wfForm').addEventListener('submit', async (e) => {
       dailyLimit: $('wfDaily').value,
       timing: $('wfTiming').value,
       youtubePrivacy: $('wfYtPrivacy').value,
+      madeForKids: $('wfMadeForKids').value === '1',
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }) });
     $('wfForm').reset();
@@ -1094,17 +1105,80 @@ $('perfSort').addEventListener('change', () => perf && renderPerformance());
 
 // ---------- Account page ----------
 const accessRow = (e, who) => `<li><div class="grow"><div class="name">${esc(who)}</div>
-  <div class="acct">${e.event === 'changes' ? 'Turned on changes' : 'Opened to view'} · ${fmtTime(e.at)}</div></div></li>`;
+  <div class="acct">${{ changes: 'Turned on changes', 'two-step-off': 'Turned off two-step sign-in' }[e.event] || 'Opened to view'} · ${fmtTime(e.at)}</div></div></li>`;
 
 async function loadAccount() {
   try {
     if (!status) await loadStatus();
-    $('pwForm').hidden = !!status.openedBy || !status.passwordProtected; // only the owner changes their password
+    const owner = !status.openedBy && status.passwordProtected; // only the owner sees and changes how they sign in
+    $('ownerArea').hidden = !owner;
+    $('dataArea').hidden = !!status.openedBy;
+    $('deleteForm').hidden = !owner || !!status.user?.admin;
+    if (owner) renderSecurity(await api('/api/account'));
     const log = status.user?.admin ? [] : await api('/api/account/access');
     $('accessArea').hidden = !!status.user?.admin;
     $('accessList').innerHTML = log.map((e) => accessRow(e, e.admin)).join('') || '<li class="mono">Never.</li>';
   } catch (err) { toast(err.message, true); }
 }
+
+function renderSecurity(a) {
+  $('deleteCode').hidden = !a.twoStep;
+  $('signIns').innerHTML = a.signIns.map((s) => `<li><div class="grow"><div class="name">${esc(s.device)}</div><div class="acct">${fmtTime(s.at)}</div></div></li>`).join('') || '<li class="mono">Sign-ins from now on are listed here.</li>';
+  const password = '<input type="password" name="password" aria-label="Your password" placeholder="Your password" autocomplete="current-password" required />';
+  $('twoStep').innerHTML = a.twoStep
+    ? `<p class="name">Two-step sign-in is on</p>
+      <p class="mono">You need a code from your authenticator app each time you sign in. ${a.recoveryLeft} of 8 recovery codes left.</p>
+      <details class="options"><summary>Turn it off</summary><form class="stack section-gap-s" data-step="off">${password}
+        <input name="code" aria-label="Two-step code" placeholder="Two-step code" autocomplete="one-time-code" required />
+        <div><button class="small" type="submit">Turn off</button></div></form></details>`
+    : `<p class="name">Two-step sign-in</p>
+      <p class="mono">After your password, you also type a code from an app on your phone, such as Google Authenticator. Someone who learns your password still can't get in.</p>
+      <form class="stack" data-step="begin">${password}<div><button class="small" type="submit">Set it up</button></div></form>`;
+}
+$('twoStep').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const step = e.target.dataset.step;
+  const body = JSON.stringify(Object.fromEntries(new FormData(e.target)));
+  try {
+    if (step === 'begin') {
+      const s = await api('/api/account/two-step', { method: 'POST', body });
+      $('twoStep').innerHTML = `<p class="name">Set up two-step sign-in</p>
+        <p>Scan this with your authenticator app. On your phone, <a href="${esc(s.uri)}">open it in the app</a> or type the key.</p>
+        <div class="qr" role="img" aria-label="QR code for your authenticator app">${s.qr}</div>
+        <p class="mono">${esc(s.secret)}</p>
+        <form class="stack" data-step="confirm"><input name="code" aria-label="The 6 digits it shows" placeholder="The 6 digits it shows" inputmode="numeric" autocomplete="one-time-code" required />
+          <div><button class="small" type="submit">Turn on</button></div></form>`;
+    }
+    if (step === 'confirm') {
+      const { recovery } = await api('/api/account/two-step/confirm', { method: 'POST', body });
+      $('twoStep').innerHTML = `<p class="name">Two-step sign-in is on</p>
+        <p>Save these recovery codes somewhere safe, away from your phone. Each one works once if you lose it. They aren't shown again.</p>
+        <div class="codes">${recovery.map((c) => `<span>${esc(c)}</span>`).join('')}</div>
+        <div><button class="small" type="button" data-copy="${esc(recovery.join('\n'))}">Copy codes</button></div>`;
+    }
+    if (step === 'off') { await api('/api/account/two-step/off', { method: 'POST', body }); toast('Two-step sign-in is off'); loadAccount(); }
+  } catch (err) { toast(err.message, true); }
+});
+$('twoStep').addEventListener('click', async (e) => {
+  if (!e.target.dataset.copy) return;
+  try { await navigator.clipboard.writeText(e.target.dataset.copy); toast('Copied ✓'); } catch { toast('Couldn\'t copy. Write them down instead.', true); }
+});
+$('signOutOthers').addEventListener('click', async () => {
+  try { await api('/api/account/sign-out-others', { method: 'POST' }); toast('Every other device is signed out ✓'); } catch (err) { toast(err.message, true); }
+});
+$('deleteForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!confirm('Delete your account and everything in it? This can\'t be undone.')) return;
+  try {
+    const { notRevoked } = await api('/api/account', { method: 'DELETE', body: JSON.stringify({ password: $('deletePass').value, code: $('deleteCode').value }) });
+    if (notRevoked.length) alert('Your account is deleted. Some platforms didn\'t confirm that Crosspost\'s access was cancelled, so also remove Crosspost in the app settings of: ' + notRevoked.map((p) => ({ youtube: 'Google', tiktok: 'TikTok', meta: 'Facebook' }[p])).join(', ') + '.');
+    location.href = '/about';
+  } catch (err) { toast(err.message, true); }
+});
+$('agreeBtn').addEventListener('click', async () => {
+  try { await api('/api/account/agree', { method: 'POST' }); await loadStatus(); showTab(); } catch (err) { toast(err.message, true); }
+});
+
 let beforeAccount = '#post';
 $('accountBtn').addEventListener('click', () => {
   if (!['#account', '#admin'].includes(location.hash)) beforeAccount = location.hash || '#post';
@@ -1134,11 +1208,12 @@ function userRow(u) {
     <div>
       <div class="who-line"><div class="name">${name}${u.admin ? ' <span class="mono">· admin</span>' : ''}${you ? ' <span class="mono">· you</span>' : ''}</div>
         ${u.admin ? '' : `<button class="small" data-open="${u.id}">Impersonate</button>`}</div>
-      <div class="acct">${u.lastSeenAt ? `Last here ${fmtTime(u.lastSeenAt)}` : 'Not seen yet'} · added ${fmtDate(u.createdAt)}</div>
+      <div class="acct">${u.lastSeenAt ? `Last here ${fmtTime(u.lastSeenAt)}` : 'Not seen yet'} · added ${fmtDate(u.createdAt)} · two-step ${u.twoStep ? 'on' : 'off'}</div>
       <div class="user-chans">${connected.map((ch) => `<span class="chan">${badge(ch, 'sm')}${esc(u.channels[ch])}</span>`).join('') || '<span class="off">No channels connected</span>'}</div>
       <div class="acct section-gap-s">Last 30 days: ${facts.join(' · ')}</div>
     </div>
-    <div class="acts">${you ? '' : `<button class="small" data-reset="${u.id}" data-name="${name}">Reset password</button>
+    <div class="acts">${you ? '' : `<button class="small" data-reset="${u.id}" data-name="${name}">Reset password</button>${u.twoStep && !u.admin ? `
+      <button class="small" data-twostep="${u.id}" data-name="${name}">Turn off two-step</button>` : ''}
       <button class="small" data-remove="${u.id}" data-name="${name}">Remove</button>`}</div>
     ${u.problems.length ? `<details class="full" data-k="problems-${u.id}"><summary>${plural(u.problemCount, 'problem')} in the last 30 days</summary>
       ${u.problems.map((p) => `<div class="problem"><p><b>${esc(p.workflow || CHANNELS[p.channel]?.label)}</b>${p.title ? ` · ${esc(p.title)}` : ''} <span class="mono">${fmtTime(p.at)}</span></p>
@@ -1163,14 +1238,20 @@ async function loadAdmin() {
 }
 
 $('userList').addEventListener('click', async (e) => {
-  const { open, reset, remove, name } = e.target.dataset;
+  const { open, reset, remove, twostep, name } = e.target.dataset;
   try {
     if (open) { await api(`/api/admin/open/${open}`, { method: 'POST' }); freshStart('post'); }
     if (reset) {
-      const pw = prompt(`New password for ${name} (8+ characters):`);
+      const pw = prompt(`New password for ${name} (12+ characters):`);
       if (!pw) return;
       await api(`/api/users/${reset}/password`, { method: 'POST', body: JSON.stringify({ password: pw }) });
       toast(`Password reset for ${name}`);
+    }
+    if (twostep) {
+      if (!confirm(`Turn off two-step sign-in for ${name}? Do this only if ${name} asked you to, for example after losing a phone.`)) return;
+      await api(`/api/users/${twostep}/two-step-off`, { method: 'POST' });
+      toast(`Two-step sign-in is off for ${name}`);
+      loadAdmin();
     }
     if (remove) {
       if (!confirm(`Remove ${name}? Their connections and post history are deleted. Videos already published stay up.`)) return;

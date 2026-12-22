@@ -1,6 +1,6 @@
 {
   "name": "crosspost",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Personal multi-poster for YouTube, Facebook, Instagram and TikTok",
   "main": "server.js",
   "scripts": {
@@ -13,6 +13,7 @@
   "dependencies": {
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
-    "multer": "^2.0.0"
+    "multer": "^2.0.0",
+    "qrcode-generator": "^1.5.2"
   }
 }

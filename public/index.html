@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200;12..96,800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <script>try{var t=localStorage.getItem('crosspost.theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script src="/theme.js"></script>
   <meta name="theme-color" content="#f3ede3" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#1c1814" media="(prefers-color-scheme: dark)" />
   <link rel="icon" href="/icons/icon-192.png" />
@@ -136,6 +136,12 @@
                 <option value="SELF_ONLY">Only me</option>
               </select>
             </label>
+            <label>Audience on YouTube
+              <select id="madeForKids">
+                <option value="0">Not made for kids</option>
+                <option value="1">Made for kids</option>
+              </select>
+            </label>
           </div>
         </details>
 
@@ -153,6 +159,8 @@
             <button type="submit" class="primary" id="submitBtn">Post now</button>
           </div>
         </div>
+
+        <p class="mono rights" id="ytRights" hidden>By posting to YouTube, you confirm that your video follows the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>, including the Community Guidelines, and doesn't break anyone's copyright or privacy rights.</p>
 
         <div class="upload-status" id="uploadStatus" hidden>
           <div class="row">
@@ -256,12 +264,19 @@
                 <option value="private">Private</option>
               </select>
             </label>
+            <label>Audience on YouTube
+              <select id="wfMadeForKids">
+                <option value="0">Not made for kids</option>
+                <option value="1">Made for kids</option>
+              </select>
+            </label>
           </div>
           <label class="field" style="margin-top:var(--s3)">
             <span>Name <em>optional</em></span>
             <input id="wfName" maxlength="60" placeholder="e.g. TikTok to everything" />
           </label>
           <div><button type="submit" class="primary" id="wfCreate">Create workflow</button></div>
+          <p class="mono rights">By posting to YouTube with a workflow, you confirm that your video follows the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>, including the Community Guidelines, and doesn't break anyone's copyright or privacy rights.</p>
         </form>
       </details>
     </section>
@@ -328,22 +343,63 @@
         </select>
       </div>
       <div id="perfVideos"></div>
+      <p class="mono rights">Each video's numbers come from YouTube, Facebook, Instagram and TikTok. The totals, averages and daily gains are worked out by Crosspost, not by those platforms, and may differ from what they show.</p>
     </section>
   </main>
 
   <main class="page narrow" id="accountView" hidden>
     <section class="panel">
       <div class="section-head"><h2 class="micro">Account</h2><button class="link" type="button" id="accountClose">Close</button></div>
-      <form id="pwForm" class="stack">
-        <p class="name">Change your password</p>
-        <input type="password" id="pwCurrent" placeholder="Current password" autocomplete="current-password" required />
-        <input type="password" id="pwNext" placeholder="New password (8+ characters)" autocomplete="new-password" minlength="8" required />
-        <div><button type="submit" class="small">Update password</button></div>
+      <div id="ownerArea" hidden>
+        <form id="pwForm" class="stack">
+          <p class="name">Change your password</p>
+          <input type="password" id="pwCurrent" aria-label="Current password" placeholder="Current password" autocomplete="current-password" required />
+          <input type="password" id="pwNext" aria-label="New password" placeholder="New password (12+ characters)" autocomplete="new-password" minlength="12" required />
+          <div><button type="submit" class="small">Update password</button></div>
+        </form>
+
+        <div class="stack section-gap" id="twoStep"></div>
+
+        <div class="stack section-gap">
+          <p class="name">Recent sign-ins</p>
+          <ul class="list" id="signIns"></ul>
+          <div><button class="small" type="button" id="signOutOthers">Sign out all other devices</button></div>
+        </div>
+      </div>
+
+      <div class="stack section-gap" id="dataArea" hidden>
+        <p class="name">Your data</p>
+        <p class="mono">A file with your posts, workflows, history and results. Your videos and passwords aren't in it.</p>
+        <div><a class="btn small" href="/api/account/export" download>Download my data</a></div>
+      </div>
+
+      <form class="stack section-gap" id="deleteForm" hidden>
+        <p class="name">Delete your account</p>
+        <p class="mono">This removes your channel connections, posts, workflows and history straight away. Videos already published stay up. It can't be undone.</p>
+        <input type="password" id="deletePass" aria-label="Your password" placeholder="Your password" autocomplete="current-password" required />
+        <input id="deleteCode" aria-label="Two-step code" placeholder="Two-step code" autocomplete="one-time-code" hidden />
+        <div><button type="submit" class="small">Delete my account</button></div>
       </form>
+
       <div id="accessArea" hidden>
         <p class="name section-gap">When an admin opened your account</p>
         <ul class="list" id="accessList"></ul>
       </div>
+    </section>
+  </main>
+
+  <main class="page narrow" id="agreeView" hidden>
+    <section class="panel stack">
+      <h2 class="micro">Before you start</h2>
+      <p>Please read the <a href="/privacy" target="_blank">privacy policy</a> and the <a href="/terms" target="_blank">terms</a>. In short:</p>
+      <ul class="points">
+        <li>Crosspost posts to your channels only what you post, schedule or set up a workflow for.</li>
+        <li>For channels you connect, it reads your own videos and their numbers, to avoid posting twice and to show your results.</li>
+        <li>An admin can open your account to fix a problem. You can see each time that happens on your Account page.</li>
+        <li>You can disconnect a channel or delete your account at any time.</li>
+        <li>Connecting YouTube means you also agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>.</li>
+      </ul>
+      <div><button class="primary" type="button" id="agreeBtn">I agree</button></div>
     </section>
   </main>
 
@@ -355,7 +411,7 @@
         <summary>Add a person</summary>
         <form id="addUserForm" class="stack add-user">
           <input id="newUser" aria-label="Username" placeholder="Username (e.g. sam)" autocapitalize="none" required />
-          <input type="password" id="newPass" aria-label="Starting password" placeholder="Their starting password (8+ characters)" autocomplete="new-password" minlength="8" required />
+          <input type="password" id="newPass" aria-label="Starting password" placeholder="Their starting password (12+ characters)" autocomplete="new-password" minlength="12" required />
           <div><button type="submit" class="small">Add person</button></div>
           <p class="mono">They sign in at this same address and connect their own channels. You can open their account from here; they can't see yours.</p>
         </form>
@@ -373,6 +429,8 @@
       <div id="releaseList"></div>
     </section>
   </main>
+
+  <footer class="app-foot site-links"><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
 
   <script src="/app.js"></script>
 </body>

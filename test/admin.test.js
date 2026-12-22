@@ -29,10 +29,11 @@ before(async () => {
   await t.start();
   ({ state } = require('../lib/db'));
   const users = require('../lib/users');
-  users.createUser('sam', 'sams password').id = SAM;
+  users.createUser('sam', 'blue canoe trip').id = SAM;
   state.users.find((u) => u.username === 'sam').id = SAM;
   me = await login('cameron', 'correct horse');
-  sam = await login('sam', 'sams password');
+  sam = await login('sam', 'blue canoe trip');
+  for (const c of [me, sam]) assert.equal((await call(c, 'POST', '/api/account/agree')).status, 200);
 });
 const open = async () => (await call(me, 'POST', `/api/admin/open/${SAM}`)).cookies;
 
@@ -81,8 +82,8 @@ test('with changes on, posts go to their channels; password and connections stay
   assert.equal((await who(c)).openedBy.changes, true);
   assert.equal(await upload(c, SAM), 200);
   assert.equal(state.posts.find((p) => p.title === 'Test').userId, SAM);
-  assert.equal((await call(c, 'POST', '/api/account/password', { current: 'sams password', next: 'taken over 1' })).status, 403);
-  assert.equal((await call(c, 'POST', '/API/Account/Password/', { current: 'sams password', next: 'taken over 1' })).status, 403);
+  assert.equal((await call(c, 'POST', '/api/account/password', { current: 'blue canoe trip', next: 'taken over 1' })).status, 403);
+  assert.equal((await call(c, 'POST', '/API/Account/Password/', { current: 'blue canoe trip', next: 'taken over 1' })).status, 403);
   assert.equal((await call(c, 'DELETE', '/api/connections/youtube')).status, 403);
   assert.match((await call(c, 'GET', '/auth/youtube')).location, /^\/\?error=Only%20sam/);
   assert.match((await call(c, 'GET', '/AUTH/youtube')).location, /^\/\?error=Only%20sam/);

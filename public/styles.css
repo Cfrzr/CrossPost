@@ -105,6 +105,36 @@ body { background: var(--dominant); color: var(--ink); font: 400 15px/24px var(-
 .theme-btn svg { width: 18px; height: 18px; }
 .stack { display: grid; gap: var(--s1); }
 .stack p { margin: 0; }
+#accountView .stack > .name, #accessArea > .name { font-weight: 600; }
+
+/* ---------- Public pages: homepage, privacy, terms ---------- */
+.site { max-width: 960px; margin: 0 auto; padding: calc(var(--s3) + var(--safe-t)) calc(var(--s4) + var(--safe-r)) calc(var(--s6) + var(--safe-b)) calc(var(--s4) + var(--safe-l)); }
+.site-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.wordmark { font: 800 15px/24px var(--f-display); color: var(--ink); text-decoration: none; }
+.wordmark .title-dot { color: var(--accent); }
+.site-links { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: 0; font-size: 13px; line-height: 24px; }
+.site-links a { color: var(--ink-soft); }
+.site-links a:hover { color: var(--ink); }
+.site-hero { display: grid; gap: var(--s3); max-width: 640px; padding: var(--s8) 0 var(--s6); }
+.site-hero p { margin: 0; }
+.site-shot { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 12px; margin-bottom: var(--s6); }
+.site-row { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--s1) var(--s4); padding: var(--s4) 0; border-top: 1px solid var(--rule); }
+.site-row h2 { font: 600 15px/24px var(--f-body); margin: 0; }
+.site-row p, .site-row ul { margin: 0 0 var(--s2); }
+.site-row > div > :last-child { margin-bottom: 0; }
+.site-row ul, .points { padding-left: var(--s3); display: grid; gap: var(--s1); }
+.site a:not(.btn, .wordmark, .site-links a), .rights a, .points a, #agreeView p a, #twoStep a, .login form a { color: var(--ink); text-decoration-color: var(--ink-soft); text-underline-offset: 4px; }
+.site-foot { border-top: 1px solid var(--rule); padding-top: var(--s3); color: var(--ink-soft); font-size: 13px; line-height: 24px; }
+.site-foot p { margin: 0; }
+.app-foot { max-width: 1280px; margin: 0 auto; padding: 0 calc(var(--s4) + var(--safe-r)) calc(var(--s4) + var(--safe-b)) calc(var(--s4) + var(--safe-l)); }
+.rights { margin: var(--s2) 0 0; }
+.points { margin: 0 0 var(--s1); }
+.must-agree main:not(#agreeView), .must-agree .tabs, .must-agree .notice-wrap { display: none !important; }
+
+/* ---------- Two-step sign-in ---------- */
+.qr { width: 192px; height: 192px; border-radius: 8px; overflow: hidden; background: var(--on-brand); }
+.qr svg { display: block; width: 100%; height: 100%; }
+.codes { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--s1) var(--s4); font: 400 15px/24px var(--f-mono); }
 
 /* ---------- Admin ---------- */
 .section-gap { margin-top: var(--s3); }
@@ -279,8 +309,8 @@ button, a.btn {
 }
 button:hover, a.btn:hover { background: var(--wash); }
 button:disabled { opacity: .45; cursor: default; background: transparent; }
-button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); padding: var(--s2) var(--s4); }
-button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); border-color: transparent; }
+button.primary, a.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); padding: var(--s2) var(--s4); }
+button.primary:hover, a.btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); border-color: transparent; }
 button.primary:disabled { opacity: .5; background: var(--accent); }
 button.link { border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: 4px; font-weight: 400; }
 button.small, a.btn.small { font-size: 13px; line-height: 16px; padding: var(--s1) var(--s2); }
@@ -456,6 +486,10 @@ details.options summary { cursor: pointer; font-weight: 600; }
   .scan-bar { flex-direction: column; align-items: stretch; gap: var(--s2); }
   .pair { grid-template-columns: 1fr; gap: var(--s1); }
   .open-inner { padding-left: calc(var(--s2) + var(--safe-l)); padding-right: calc(var(--s2) + var(--safe-r)); }
+  .site { padding-left: calc(var(--s2) + var(--safe-l)); padding-right: calc(var(--s2) + var(--safe-r)); }
+  .site-hero { padding: var(--s6) 0 var(--s4); }
+  .site-row { grid-template-columns: minmax(0, 1fr); }
+  .app-foot { padding-left: calc(var(--s2) + var(--safe-l)); padding-right: calc(var(--s2) + var(--safe-r)); }
   .notice-wrap { padding-left: calc(var(--s2) + var(--safe-l)); padding-right: calc(var(--s2) + var(--safe-r)); }
   .tabs-inner { padding: 0 calc(var(--s2) + var(--safe-r)) var(--s3) calc(var(--s2) + var(--safe-l)); }
 

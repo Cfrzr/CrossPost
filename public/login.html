@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200;12..96,800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <script>try{var t=localStorage.getItem('crosspost.theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script src="/theme.js"></script>
   <meta name="theme-color" content="#f3ede3" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#1c1814" media="(prefers-color-scheme: dark)" />
   <link rel="icon" href="/icons/icon-192.png" />
@@ -39,27 +39,18 @@
       <p class="err" id="err" role="alert" hidden>Wrong username or password. Try again.</p>
       <button class="primary" type="submit">Sign in</button>
     </form>
+    <form method="POST" action="/login/code" class="panel" id="codeForm" hidden>
+      <label class="field">
+        <span>Two-step code</span>
+        <input name="code" id="code" required autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="16" />
+      </label>
+      <p class="mono">Open your authenticator app and type the 6 digits for Crosspost. Lost your phone? Use one of your recovery codes.</p>
+      <p class="err" id="codeErr" role="alert" hidden></p>
+      <button class="primary" type="submit">Continue</button>
+      <a href="/login.html">Start again</a>
+    </form>
+    <p class="site-links"><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></p>
   </main>
-  <script>
-    const $ = (id) => document.getElementById(id);
-    const error = new URLSearchParams(location.search).get('error');
-    if (error === 'locked') $('err').textContent = 'Too many wrong tries. Wait 15 minutes, then try again.';
-    $('err').hidden = !error;
-
-    // Remember me also fills in your username next time (never the password).
-    try {
-      if (localStorage.getItem('crosspost.remember') === 'off') $('remember').checked = false;
-      $('username').value = localStorage.getItem('crosspost.username') || '';
-    } catch {}
-    ($('username').value ? $('password') : $('username')).focus();
-    $('form').addEventListener('submit', () => {
-      const on = $('remember').checked;
-      try {
-        localStorage.setItem('crosspost.remember', on ? 'on' : 'off');
-        if (on) localStorage.setItem('crosspost.username', $('username').value.trim());
-        else localStorage.removeItem('crosspost.username');
-      } catch {}
-    });
-  </script>
+  <script src="/login.js"></script>
 </body>
 </html>
