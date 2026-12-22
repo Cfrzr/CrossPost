@@ -106,6 +106,7 @@ body { background: var(--dominant); color: var(--ink); font: 400 15px/24px var(-
 .section-gap-s { margin-top: var(--s1); }
 .add-user { max-width: 400px; margin-top: var(--s2); }
 .list > li.user-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--s1) var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--rule); }
+.user-row .acct { white-space: normal; overflow: visible; }
 .user-row .name { font-weight: 800; }
 .user-row .acts { display: flex; flex-wrap: wrap; gap: var(--s1); justify-content: flex-end; align-content: start; }
 .user-row .full { grid-column: 1 / -1; }
