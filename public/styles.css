@@ -490,6 +490,7 @@ details.options summary { cursor: pointer; font-weight: 600; }
 .login > p { margin: 0; }
 .login .agree { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--s1); align-items: start; }
 .login .agree input { width: 16px; height: 16px; margin: 4px 0 0; accent-color: var(--accent); }
+.cf-turnstile { min-height: 64px; }
 .trap { position: absolute; left: -9999px; }
 .login .title-dot { color: var(--accent); }
 .login .err { margin: 0; color: var(--fail); }

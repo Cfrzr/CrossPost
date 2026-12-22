@@ -129,7 +129,8 @@ test('two-step sign-in: the known test values, then the whole way through', asyn
   const secret = setup.secret.replaceAll(' ', '');
   const code = (shift = 0) => twostep._codeAt(secret, twostep._stepNow() + shift);
   assert.equal((await call(c, 'POST', '/api/account/two-step/confirm', { code: '000' })).status, 400);
-  const on = await call(c, 'POST', '/api/account/two-step/confirm', { code: code(-1) });
+  const used = code(); // kept, because codes change every 30 seconds and that can happen mid-test
+  const on = await call(c, 'POST', '/api/account/two-step/confirm', { code: used });
   assert.equal(on.body.recovery.length, 8);
   assert.equal((await call(c, 'GET', '/api/status')).status, 401);  // other devices are signed out
   assert.equal((await call(on.cookies, 'GET', '/api/status')).status, 200); // this one isn't
@@ -139,8 +140,8 @@ test('two-step sign-in: the known test values, then the whole way through', asyn
   assert.equal(step.location, '/login.html?step=code');
   assert.equal((await call(step.cookies, 'GET', '/api/status')).status, 401); // the password alone gets you nowhere
   assert.match((await call(step.cookies, 'POST', '/login/code', { code: '123' })).location, /error=code/);
-  assert.match((await call(step.cookies, 'POST', '/login/code', { code: code(-1) })).location, /error=code/); // a used code
-  const good = code();
+  assert.match((await call(step.cookies, 'POST', '/login/code', { code: used })).location, /error=code/); // a used code
+  const good = code(1);
   const inside = await call(step.cookies, 'POST', '/login/code', { code: good });
   assert.equal(inside.location, '/');
   assert.equal((await call(inside.cookies, 'GET', '/api/status')).status, 200);

@@ -23,6 +23,7 @@ const twostep = require('./lib/twostep');
 const erase = require('./lib/erase');
 const upkeep = require('./lib/upkeep');
 const guard = require('./lib/guard');
+const captcha = require('./lib/captcha');
 const { check, read, ID } = require('./lib/check');
 
 const { wrap } = auth;
@@ -390,7 +391,7 @@ app.delete('/api/account', check('confirm'), wrap(async (req, res) => {
 app.get('/api/account/access', (req, res) => res.json(admin.logFor(req.user.id)));
 
 // ---------------- Admin panel ----------------
-app.get('/api/admin', adminOnly, (req, res) => res.json({ users: admin.overview(channelReady, channels), log: admin.logFor(), storage: storage.info(), signUps: { on: users.signUpsOn(), full: users.signUpsOn() && !users.signUpsOpen(), max: users.MAX_USERS } }));
+app.get('/api/admin', adminOnly, (req, res) => res.json({ users: admin.overview(channelReady, channels), log: admin.logFor(), storage: storage.info(), signUps: { on: users.signUpsOn(), full: users.signUpsOn() && !users.signUpsOpen(), max: users.MAX_USERS, captcha: captcha.state() } }));
 app.post('/api/admin/sign-ups', adminOnly, check('onOff'), (req, res) => { users.setSignUps(req.body.on === true); res.json({ ok: true }); });
 
 app.post('/api/admin/open/:id', adminOnly, (req, res) => {

@@ -1233,7 +1233,8 @@ async function loadAdmin() {
     $('adminSummary').textContent = `${d.users.length} ${d.users.length === 1 ? 'person' : 'people'}${s.total ? ` · ${fmtSize(s.free)} of ${fmtSize(s.total)} storage free` : ''}`;
     $('signUps').checked = d.signUps.on;
     $('signUpsNote').textContent = d.signUps.full ? `Crosspost is full (${d.signUps.max} people), so new accounts are closed until someone leaves.`
-      : d.signUps.on ? 'The homepage shows “Create an account”. New people appear in the list above.' : 'Only people you add can sign in.';
+      : d.signUps.on ? 'The homepage shows “Create an account”. New people appear in the list above. '
+        + { on: 'The human check is on.', half: 'The human check is off: Railway has only one of its two keys.', off: 'The human check is off until its two keys are added in Railway.' }[d.signUps.captcha] : 'Only people you add can sign in.';
     draw($('userList'), d.users.map(userRow).join(''));
     draw($('adminLog'), d.log.map((e) => accessRow(e, e.username)).join('') || '<li class="mono">None yet.</li>');
   } catch (err) { toast(err.message, true); }
