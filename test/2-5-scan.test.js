@@ -70,7 +70,7 @@ test('different videos with the same hashtags are not matched', () => {
 
 test('numbered parts stay apart; the same video still matches', () => {
   assert.deepEqual(groups(it('tiktok', '1', 5, 'Winter camping setup part 2'), it('youtube', '2', 4, 'Winter camping setup part 3')), { sure: 0, ask: 0 });
-  assert.deepEqual(groups(it('tiktok', '1', 5, 'Winter camping setup tour 🏕️ #fyp'), it('youtube', '2', 4, 'Winter camping setup tour #Shorts\nMore at letscamp.ca')), { sure: 1, ask: 0 });
+  assert.deepEqual(groups(it('tiktok', '1', 5, 'Winter camping setup tour 🏕️ #fyp'), it('youtube', '2', 4, 'Winter camping setup tour #Shorts\nMore at example.com')), { sure: 1, ask: 0 });
   assert.deepEqual(groups(it('tiktok', '1', 5, 'Visite du camping au bord du lac'), it('instagram', '2', 5, 'Visite du camping au bord du lac #quebec')), { sure: 1, ask: 0 });
 });
 
