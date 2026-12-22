@@ -11,7 +11,8 @@
       "New passwords need 12 characters. Yours keeps working until you change it.",
       "A new homepage explains Crosspost, with a demo to try. Visitors can create their own account with a username or email. Admins can turn that off on the Admin page.",
       "New privacy policy and terms. You'll be asked to agree to them once.",
-      "You can mark YouTube videos as made for kids."
+      "You can mark YouTube videos as made for kids.",
+      "Connecting a Google account that has no YouTube channel now tells you so, instead of failing later when you post."
     ]
   },
   {
