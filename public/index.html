@@ -53,7 +53,8 @@
       <a class="tab" href="#post" data-tab="post">Post</a>
       <a class="tab" href="#workflows" data-tab="workflows">Workflows</a>
       <a class="tab" href="#videos" data-tab="videos">Videos</a>
-      <a class="tab" href="#performance" data-tab="performance">Performance</a>
+      <a class="tab" href="#comments" data-tab="comments">Comments</a>
+      <a class="tab" href="#performance" data-tab="performance"><span class="wide">Performance</span><span class="slim">Stats</span></a>
       <a class="tab" href="#releases" data-tab="releases"><span class="wide">Release notes</span><span class="slim">Notes</span><span class="new-dot" id="relDot" hidden></span></a>
     </div></div>
   </nav>
@@ -347,6 +348,28 @@
     </section>
   </main>
 
+  <main class="page" id="commentsView" hidden>
+    <section class="panel">
+      <div class="section-head"><h2 class="micro">Comments</h2><span class="mono" id="comSummary"></span></div>
+      <div id="comAccess"></div>
+      <div class="com-tools">
+        <select id="comShow" aria-label="Which comments">
+          <option value="waiting">Waiting for a reply</option>
+          <option value="all">All comments</option>
+        </select>
+        <select id="comChannel" aria-label="Channel">
+          <option value="">All channels</option>
+          <option value="youtube">YouTube</option>
+          <option value="facebook">Facebook</option>
+          <option value="instagram">Instagram</option>
+        </select>
+        <button class="small" type="button" id="comRefresh">Refresh</button>
+      </div>
+      <ul class="com-list" id="comList"></ul>
+      <div id="comTiktok"></div>
+    </section>
+  </main>
+
   <main class="page narrow" id="accountView" hidden>
     <section class="panel">
       <div class="section-head"><h2 class="micro">Account</h2><button class="link" type="button" id="accountClose">Close</button></div>
@@ -395,6 +418,7 @@
       <ul class="points">
         <li>Crosspost posts to your channels only what you post, schedule or set up a workflow for.</li>
         <li>For channels you connect, it reads your own videos and their numbers, to avoid posting twice and to show your results.</li>
+        <li>If you turn on comments, it reads the comments on your posts and sends the replies you write. It doesn't save the comments.</li>
         <li>An admin can open your account to fix a problem. You can see each time that happens on your Account page.</li>
         <li>You can disconnect a channel or delete your account at any time.</li>
         <li>Connecting YouTube means you also agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>.</li>

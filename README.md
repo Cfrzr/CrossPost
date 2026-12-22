@@ -73,6 +73,11 @@ Every platform requires you to register a free "developer app" that you own. Thi
 - **Schedule:** toggle it on and pick a time. The app must be **running** at that time. If your computer was off, the post goes out the next time you start the app.
 - **Posts list:** shows live status per channel, with links to the published posts. If one channel fails, **Retry failed** re-sends only that channel.
 
+### Comments
+The **Comments** tab reads comments from YouTube, Facebook and Instagram and sends your replies. Click **Allow** there once per platform. TikTok's app login has no comment permissions.
+- **YouTube:** asks for `youtube.force-ssl`. Add that scope to the consent screen (Google Cloud > Google Auth Platform > Data Access).
+- **Facebook and Instagram:** add `pages_read_user_content`, `pages_manage_engagement` and `instagram_manage_comments` to the Meta app. If you use `META_CONFIG_ID`, tick them in that login configuration too. Then click **Allow**.
+
 ### Workflows (automatic cross-posting from TikTok)
 1. Connect TikTok with the `video.list` scope, plus the channels to post to.
 2. **Videos → Scan my channels**, then answer any possible matches. This stops videos you already posted by hand from going out twice.

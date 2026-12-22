@@ -667,7 +667,7 @@ darkQuery.addEventListener('change', paintThemeButton); // follows the phone/com
 paintThemeButton();
 
 // ---------- Tabs ----------
-const TABS = ['post', 'workflows', 'videos', 'performance', 'releases', 'account', 'admin'];
+const TABS = ['post', 'workflows', 'videos', 'comments', 'performance', 'releases', 'account', 'admin'];
 function showTab() {
   const wanted = location.hash.slice(1);
   let tab = TABS.includes(wanted) ? wanted : 'post';
@@ -679,6 +679,7 @@ function showTab() {
   for (const t of TABS) $(t + 'View').hidden = t !== tab;
   if (tab === 'videos') loadVideos();
   if (tab === 'workflows') { loadWorkflows(); loadCalendar(); }
+  if (tab === 'comments') loadComments();
   if (tab === 'performance') loadPerformance();
   if (tab === 'releases') loadReleases(true);
   if (tab === 'account') loadAccount();
@@ -1102,6 +1103,79 @@ $('perfRefresh').addEventListener('click', () => loadPerformance(true));
 $('perfPeriod').addEventListener('change', () => { try { localStorage.setItem('crosspost.perfPeriod', $('perfPeriod').value); } catch {} if (perf) renderPerformance(); });
 $('perfMetric').addEventListener('change', () => perf && renderGrowth());
 $('perfSort').addEventListener('change', () => perf && renderPerformance());
+
+// ---------- Comments ----------
+let com = null;
+const drafts = new Map(); // comment → what you've typed so far, so nothing is lost when the list is redrawn
+const comKey = (i) => i.channel + ':' + i.id;
+
+async function loadComments(fresh = false) {
+  $('comRefresh').disabled = true;
+  if (!com) $('comSummary').textContent = 'Reading your comments…';
+  try { if (!status) await loadStatus(); com = await api('/api/comments' + (fresh ? '?fresh=1' : '')); renderComments(); }
+  catch (err) { toast(err.message, true); if (!com) $('comSummary').textContent = ''; }
+  $('comRefresh').disabled = false;
+}
+
+function comRow(i) {
+  const k = comKey(i), name = CHANNELS[i.channel].label;
+  const said = (r) => `<div class="com-said${r.mine ? ' mine' : ''}"><p><b>${esc(r.mine ? 'You' : r.author)}</b> <span class="mono">${fmtTime(r.at)}</span></p><p class="com-text">${esc(r.text)}</p></div>`;
+  return `<li data-k="${esc(k)}">
+    <p class="com-post">${badge(i.channel, 'sm')}${i.post.url ? `<a href="${esc(i.post.url)}" target="_blank" rel="noopener">${esc(i.post.title)}</a>` : esc(i.post.title)}</p>
+    ${said(i)}${i.replies.length ? `<div class="com-replies">${i.replies.map(said).join('')}</div>` : ''}
+    ${drafts.has(k) ? `<form class="com-form"><textarea rows="3" maxlength="2000" aria-label="Your reply to ${esc(i.author)}" placeholder="Reply as your ${name} account">${esc(drafts.get(k))}</textarea>
+      <div class="acts"><button class="small com-send" type="submit">Send reply</button><button class="link" type="button" data-com="close">Cancel</button></div></form>`
+    : `<div class="acts">${i.canReply === false ? '' : '<button class="small" type="button" data-com="open">Reply</button>'}
+      ${i.waiting ? '<button class="small" type="button" data-com="done">Mark as done</button>' : i.replies.at(-1)?.mine || i.mine ? '' : '<button class="link" type="button" data-com="undo">Move back to waiting</button>'}
+      ${i.url ? `<a class="com-link" href="${esc(i.url)}" target="_blank" rel="noopener">Open on ${name}</a>` : ''}</div>`}
+  </li>`;
+}
+
+function renderComments() {
+  const a = com.access, on = Object.keys(a).filter((c) => a[c] === 'on');
+  const ask = [a.youtube === 'ask' && ['youtube', 'YouTube', 'youtube'], (a.facebook === 'ask' || a.instagram === 'ask') && ['meta', a.facebook !== 'ask' ? 'Instagram' : a.instagram === 'ask' ? 'Facebook and Instagram' : 'Facebook', 'facebook']].filter(Boolean);
+  $('comAccess').innerHTML = ask.map(([prov, name, ch]) => `<div class="com-ask">${badge(ch, 'sm')}<p><b>${name}:</b> Crosspost needs your permission to read comments and send your replies.</p>${status.openedBy ? '' : `<a class="btn small" href="/auth/${prov}?comments=1">Allow</a>`}</div>`).join('')
+    + Object.entries(com.errors).map(([ch, e]) => `<div class="com-ask">${badge(ch, 'sm')}<div><p><b>${CHANNELS[ch].label}:</b> ${esc(e.error)}</p><details data-k="com-${ch}"><summary>Details</summary><pre>${esc(e.detail)}</pre></details></div></div>`).join('');
+  const waiting = com.items.filter((i) => i.waiting).length;
+  $('comSummary').textContent = on.length ? `${waiting} waiting · checked ${fmtTime(com.at)}` : '';
+  const show = $('comShow').value, ch = $('comChannel').value;
+  const list = com.items.filter((i) => (show === 'all' || i.waiting || drafts.has(comKey(i))) && (!ch || i.channel === ch));
+  const none = !Object.values(a).some((x) => x !== 'none') ? 'Connect YouTube, Facebook or Instagram on the Post tab to see comments here.'
+    : !on.length ? 'Allow at least one channel above to see its comments.'
+      : show === 'waiting' && com.items.length ? 'You\'re all caught up. Choose “All comments” to see the rest.' : 'No comments yet.';
+  $('comList').innerHTML = list.map(comRow).join('') || `<li class="mono">${none}</li>`;
+  $('comTiktok').innerHTML = com.tiktok ? `<div class="com-tiktok"><p>${badge('tiktok', 'sm')} <b>TikTok comments are answered on TikTok.</b> TikTok doesn't let Crosspost read or reply to them.</p>
+    ${com.tiktok.length ? `<ul class="list">${com.tiktok.map((v) => `<li><div class="grow"><div class="name">${esc(v.title || 'TikTok video')}</div><div class="acct">${v.comments} comment${v.comments === 1 ? '' : 's'} · ${fmtDate(v.at)}</div></div><a class="btn small" href="${esc(v.url)}" target="_blank" rel="noopener">Open</a></li>`).join('')}</ul>` : ''}</div>` : '';
+}
+
+const comItem = (el) => { const k = el.closest('li[data-k]')?.dataset.k; return com.items.find((i) => comKey(i) === k); };
+$('comList').addEventListener('click', async (e) => {
+  const act = e.target.dataset.com, i = act && comItem(e.target);
+  if (!i) return;
+  const k = comKey(i);
+  if (act === 'open') { drafts.set(k, ''); renderComments(); $('comList').querySelector(`li[data-k="${CSS.escape(k)}"] textarea`)?.focus(); }
+  if (act === 'close') { if (drafts.get(k).trim() && !confirm('Discard this reply?')) return; drafts.delete(k); renderComments(); }
+  if (act === 'done' || act === 'undo') {
+    try { i.waiting = (await api('/api/comments/done', { method: 'POST', body: JSON.stringify({ channel: i.channel, id: i.id, done: act === 'done' }) })).waiting; renderComments(); }
+    catch (err) { toast(err.message, true); }
+  }
+});
+$('comList').addEventListener('input', (e) => { const i = comItem(e.target); if (i) drafts.set(comKey(i), e.target.value); });
+$('comList').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const i = comItem(e.target), k = comKey(i), text = drafts.get(k).trim();
+  if (!text) return toast('Write a reply first', true);
+  const button = e.target.querySelector(".com-send");
+  button.disabled = true; button.textContent = 'Sending…';
+  try {
+    Object.assign(i, await api('/api/comments/reply', { method: 'POST', body: JSON.stringify({ channel: i.channel, id: i.id, text }) }));
+    drafts.delete(k);
+    toast(`Reply posted on ${CHANNELS[i.channel].label} ✓`);
+  } catch (err) { toast(err.message, true); }
+  renderComments();
+});
+$('comRefresh').addEventListener('click', () => loadComments(true));
+for (const id of ['comShow', 'comChannel']) $(id).addEventListener('change', () => com && renderComments());
 
 // ---------- Account page ----------
 const accessRow = (e, who) => `<li><div class="grow"><div class="name">${esc(who)}</div>

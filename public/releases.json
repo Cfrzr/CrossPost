@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.0",
+    "date": "2026-12-21",
+    "title": "All your comments in one place",
+    "notes": [
+      "The new Comments tab shows comments from YouTube, Facebook and Instagram together. Reply to them there, or mark them as done.",
+      "Each platform asks for your permission the first time. Comments aren't saved in Crosspost.",
+      "TikTok doesn't let apps like Crosspost handle comments, so it lists your TikTok videos that have comments, with links.",
+      "The privacy policy covers comments now, so you'll be asked to agree to it once more."
+    ]
+  },
+  {
     "version": "2.9",
     "date": "2026-12-21",
     "title": "Human check for new accounts",

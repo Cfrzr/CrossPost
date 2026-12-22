@@ -24,6 +24,7 @@ const erase = require('./lib/erase');
 const upkeep = require('./lib/upkeep');
 const guard = require('./lib/guard');
 const captcha = require('./lib/captcha');
+const comments = require('./lib/comments');
 const { check, read, ID } = require('./lib/check');
 
 const { wrap } = auth;
@@ -94,7 +95,7 @@ app.get('/auth/:provider', (req, res) => {
   const s = crypto.randomBytes(16).toString('hex');
   for (const [k, v] of pending) if (Date.now() - v.at > 15 * 60_000) pending.delete(k);
   pending.set(s, { provider: req.params.provider, at: Date.now(), userId: req.user.id });
-  res.redirect(p.authUrl(s, redirectUri(req.params.provider)));
+  res.redirect(p.authUrl(s, redirectUri(req.params.provider), { comments: req.query.comments === '1' }));
 });
 
 app.get('/auth/:provider/callback', async (req, res) => {
@@ -109,6 +110,7 @@ app.get('/auth/:provider/callback', async (req, res) => {
     if (st.userId !== req.user.id) throw new Error('Signed-in user changed during login. Try again.');
     if (typeof req.query.code !== 'string' || req.query.code.length > 4000) throw new Error('The platform sent an incomplete answer. Try again.');
     await p.handleCallback(req.query.code, redirectUri(name), req.user.id);
+    comments.forget(req.user.id);
     res.redirect('/?connected=' + name);
   } catch (e) {
     console.error(`[auth ${name}]`, e);
@@ -374,7 +376,7 @@ app.get('/api/account/export', (req, res) => {
     channels: publicConnections(id),
     posts: state.posts.filter((p) => p.userId === id).map(({ video, thumbnail, userId, ...p }) => ({ ...p, videoName: video?.name })),
     workflows: (state.workflows || []).filter((w) => w.userId === id).map(({ userId, ...w }) => w),
-    history: mine('history'), queue: mine('queue'), possibleMatches: mine('review'), performance: stats.all(id),
+    history: mine('history'), queue: mine('queue'), possibleMatches: mine('review'), commentsMarkedDone: mine('commentsDone'), performance: stats.all(id),
     openedByAdmin: admin.logFor(id),
   });
 });
@@ -506,6 +508,11 @@ app.post('/api/performance/refresh', (req, res) => {
   if (stats.canRefresh(req.user.id)) stats.refresh(req.user.id).catch((e) => console.error('[stats]', e));
   res.json(stats.overview(req.user.id));
 });
+
+// ---------------- Comments ----------------
+app.get('/api/comments', wrap(async (req, res) => res.json(await comments.inbox(req.user.id, { fresh: req.query.fresh === '1' }))));
+app.post('/api/comments/reply', check('reply'), wrap(async (req, res) => res.json(await comments.reply(req.user.id, req.body))));
+app.post('/api/comments/done', check('commentDone'), (req, res) => res.json(comments.setDone(req.user.id, req.body)));
 
 // ---------------- Workflows ----------------
 const ownWorkflow = (req) => (state.workflows || []).find((w) => w.id === req.params.id && w.userId === req.user.id);
